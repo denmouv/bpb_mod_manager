@@ -1,0 +1,205 @@
+extends "res://mods/bpb_market_manager/market_widgets.gd"
+
+onready var game = get_node("/root/Game")
+
+var backend
+
+var page
+var shade
+var body
+var notice = ""
+var settings_draft = {}
+var settings_owner
+var asking
+var close_after = false
+var restart = false
+var outside = false
+const FILTER = "better_hide_id"
+
+func _discovery(parent, row, x, y, wide):
+    var width = 940 if wide else 446
+    var font_size = 34 if wide else 26
+    var title = _short_name(row.name, _font(font_size, false), width-120)
+    _label(parent, title, x, y, width-110, 48, font_size)
+    _label(parent, "仅收录", x+width-100, y, 100, 48, 21, true).add_color_override("font_color", DETAIL_COLOR)
+    var meta = "v" + row.version + "   ·   来源 " + row.author
+    _label(parent, meta, x, y+46, width, 34, 19).add_color_override("font_color", DETAIL_COLOR)
+    var info = _label(parent, row.description, x, y+76, width, 72, 19)
+    info.hint_tooltip = row.description
+    info.mouse_filter = Control.MOUSE_FILTER_PASS
+    _button(parent, "Discover_" + row.id, "查看 GitHub  ›", x-12, y+152, 180, "discover", row.id, 23).hint_tooltip = row.github
+
+func _dirty():
+    return backend.has_changes() or not settings_draft.empty()
+
+func _footer():
+    var dirty = _dirty()
+    var status = notice if notice != "" else backend.status
+    if status.begins_with("已检查更新") and not backend.store.discovery.empty():
+        status = "可安装 %d    ·    仅收录 %d" % [backend.catalog.size(), backend.store.discovery.size()]
+    if dirty:
+        _button(body, "SaveChanges", "保存更改", 1088, 658, 176, "save", "", 27).disabled = backend.busy
+        if notice == "" and not backend.busy and not ("失败" in status or "不符合" in status or "错误" in status):
+            status = "有未保存的更改" + ("  ·  需重启" if backend.needs_restart() else "")
+    var width = 640 if dirty else 780
+    var feedback = _label(body, _short_name(status, _font(20, false), width-10), 410, 658, width, 52, 20, true)
+    feedback.hint_tooltip = status
+    feedback.mouse_filter = Control.MOUSE_FILTER_PASS
+
+func _setting(value, method):
+    var mod = backend.get_mod_settings(FILTER)
+    if not is_instance_valid(mod):
+        return
+    notice = ""
+    settings_owner = mod
+    if mod.call(method.replace("_set_", "_")) == value:
+        settings_draft.erase(method)
+    else:
+        settings_draft[method] = value
+    call("_changed")
+
+func _commit(cold):
+    var before = {}
+    var mod = settings_owner
+    var ok = true
+    for key in settings_draft:
+        if not is_instance_valid(mod) or not mod.is_inside_tree():
+            ok = false
+            break
+        before[key] = mod.call(key.replace("_set_", "_"))
+        if not mod.call(key, settings_draft[key]):
+            ok = false
+            break
+    if ok and backend.has_changes():
+        ok = backend.save_changes(cold)
+        if not ok:
+            notice = backend.status
+    elif not ok:
+        notice = "设置未保存，请检查文件权限或撤销该 Mod 的更改。"
+    if not ok:
+        for key in before:
+            if not is_instance_valid(mod) or not mod.call(key, before[key]):
+                notice = "未能恢复设置，请重新检查。"
+        call("_changed")
+        return
+    settings_draft.clear()
+    notice = "已保存"
+    if cold:
+        OS.set_restart_on_exit(true, OS.get_cmdline_args())
+        game.quit()
+    elif close_after:
+        _close()
+    else:
+        call("_changed")
+
+func _ask():
+    if is_instance_valid(asking):
+        return
+    var overlay = CanvasLayer.new()
+    overlay.layer = 92
+    add_child(overlay)
+    var dark = ColorRect.new()
+    dark.color = Color(0.08, 0.04, 0.02, 0.56)
+    dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    overlay.add_child(dark)
+    dark.set_anchors_and_margins_preset(Control.PRESET_WIDE)
+    asking = Popup.new()
+    asking.name = "SavePrompt"
+    asking.popup_exclusive = true
+    overlay.add_child(asking)
+    asking.connect("popup_hide", self, "_dismiss", [overlay])
+    var native = load("res://Interface/PopupMessage.tscn").instance()
+    var paper = native.get_node("Label/Sheet").duplicate(0)
+    asking.add_child(paper)
+    paper.show_behind_parent = false
+    paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    paper.set_anchors_and_margins_preset(Control.PRESET_WIDE)
+    native.free()
+    var title = "需要重启游戏" if restart else "要保存更改吗？"
+    _label(asking, title, 68, 57, 644, 60, 34, true)
+    _divider(asking, 105, 126, 570)
+    var text = "关闭前可以保存本次修改，或恢复到上次保存的状态。"
+    if restart:
+        var names = PoolStringArray()
+        for row in backend.get_rows():
+            if row.pending_restart:
+                names.append(row.name)
+        var caption = _short_name(names.join("、"), _font(24, false), 438)
+        text = caption + " 需要重新加载。\n保存后将退出并重新启动游戏，请先结束当前操作。"
+    _label(asking, text, 54, 139, 672, 106, 23, true)
+    _button(asking, "ConfirmChanges", "保存并重启" if restart else "保存更改", 127, 263, 240, "accept", "", 28)
+    _button(asking, "DiscardChanges", "放弃变更", 425, 263, 220, "discard", "", 25)
+    asking.popup_centered(Vector2(780, 380))
+
+func _dismiss(overlay):
+    asking = null
+    overlay.queue_free()
+
+func _decide(action):
+    if backend.busy and (backend.job != null or _dirty()):
+        notice = "正在处理，请稍后再保存或关闭。"
+        call("_changed")
+        return
+    notice = ""
+    if action in ["discard", "accept"]:
+        if not is_instance_valid(asking):
+            return
+        asking.hide()
+        if action == "discard":
+            settings_draft.clear()
+            backend.discard_changes()
+            notice = "已放弃变更"
+            if close_after:
+                _close()
+            else:
+                call("_changed")
+        elif not restart and backend.needs_restart():
+            restart = true
+            _ask()
+        else:
+            _commit(restart)
+        return
+    close_after = action != "save"
+    if not _dirty():
+        if close_after:
+            _close()
+        return
+    restart = backend.needs_restart()
+    if restart or action == "close":
+        _ask()
+    else:
+        _commit(false)
+
+func _input(event):
+    if not is_instance_valid(page) or not page.visible:
+        return
+    var modal = get_viewport().get_modal_stack_top()
+    if event.is_action_pressed("ui_cancel"):
+        if is_instance_valid(asking):
+            asking.hide()
+        elif modal != page:
+            var mod = backend.get_mod_settings(selected)
+            if not is_instance_valid(mod) or not is_instance_valid(modal) or not mod.is_a_parent_of(modal):
+                return
+            modal.hide()
+        else:
+            _decide("close")
+        get_tree().set_input_as_handled()
+    elif modal == page and event is InputEventMouseButton and event.button_index == BUTTON_LEFT:
+        var point = page.get_global_transform_with_canvas().affine_inverse().xform(event.position)
+        var blank = not Rect2(95, 41, 1370, 710).has_point(point)
+        if event.pressed:
+            outside = blank
+        if outside:
+            get_tree().set_input_as_handled()
+            if not event.pressed:
+                outside = false
+                if blank:
+                    _decide("outside")
+
+func _close():
+    outside = false
+    if is_instance_valid(asking):
+        asking.hide()
+    if is_instance_valid(page):
+        page.hide()

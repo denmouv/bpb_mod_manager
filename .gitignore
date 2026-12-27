@@ -1,0 +1,10 @@
+/dist/
+/signed/
+*.pck
+*.zip
+*.exe
+*.dll
+*.pfx
+*.p12
+*.key
+.env
