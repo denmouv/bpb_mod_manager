@@ -64,7 +64,7 @@ namespace BackpackMods
             using (var file = File.OpenRead(path))
             {
                 var entries = Pck.Index(file);
-                Verify(entries.Count == (addon ? 9379 : 9378), "entry count " + entries.Count);
+                Verify(entries.Count == (addon ? 9380 : 9379), "entry count " + entries.Count);
                 Verify(entries.Count(e => e.Name == Pck.Market + "market_dialog.gd") == 1, "save dialog");
                 Verify(entries.Count(e => e.Name == Pck.Market + "market_widgets.gd") == 1, "widget script");
                 string text = Pck.Utf8.GetString(entries.Single(e => e.Name == Pck.Scene).Get(file));
@@ -136,7 +136,8 @@ namespace BackpackMods
                 foreach (var e in before)
                     if (!e.Name.StartsWith(Pck.Market, StringComparison.Ordinal) || e.Name.EndsWith("embedded.json"))
                         if (!e.Get(a).SequenceEqual(after[e.Name].Get(b))) throw new Exception("Changed " + e.Name);
-                Verify(after.ContainsKey(Pck.Market + "market_maintenance.gd"), "all non-manager bytes preserved");
+                Verify(after.ContainsKey(Pck.Market + "market_maintenance.gd") &&
+                    after.ContainsKey(Pck.Market + "market_transfer.gd"), "all non-manager bytes preserved");
             }
             Verify(manager.Apply(updated, null, false).Hash == updated.Hash, "idempotent upgrade");
             Verify(manager.ChangeMarket(updated, true).Hash == original, "rollback to exact prior PCK");

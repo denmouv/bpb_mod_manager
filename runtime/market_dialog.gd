@@ -14,6 +14,10 @@ var asking
 var close_after = false
 var restart = false
 var outside = false
+var progress_text = ""
+var progress_ratio = -1.0
+var feedback
+var track
 const FILTER = "better_hide_id"
 
 func _discovery(parent, row, x, y, wide):
@@ -32,19 +36,74 @@ func _discovery(parent, row, x, y, wide):
 func _dirty():
     return backend.has_changes() or not settings_draft.empty()
 
+func _highlight(button):
+    var panel = Panel.new()
+    panel.name = "SaveGlow"
+    panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    panel.show_behind_parent = true
+    var style = StyleBoxFlat.new()
+    style.bg_color = Color(0.97, 0.62, 0.15, 0.44)
+    style.border_color = Color(0.67, 0.34, 0.05, 0.65)
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(10)
+    panel.add_stylebox_override("panel", style)
+    button.add_child(panel)
+    panel.set_anchors_and_margins_preset(Control.PRESET_WIDE)
+    var pulse = Tween.new()
+    panel.add_child(pulse)
+    pulse.pause_mode = Node.PAUSE_MODE_PROCESS
+    pulse.repeat = true
+    pulse.interpolate_property(panel, "modulate:a", 0.52, 1.0, 2.0, Tween.TRANS_SINE, Tween.EASE_IN_OUT)
+    pulse.interpolate_property(panel, "modulate:a", 1.0, 0.52, 2.0, Tween.TRANS_SINE, Tween.EASE_IN_OUT, 2.0)
+    pulse.start()
+
+func download_progress(text, ratio):
+    # 更新页脚即可，避免每次进度变化重建列表、打断滚动或重置焦点。
+    progress_text = text
+    progress_ratio = ratio
+    if not is_instance_valid(track) or not track.is_inside_tree():
+        return
+    feedback.text = _short_name(text, feedback.get_font("font"), feedback.rect_size.x - 10)
+    feedback.hint_tooltip = text
+    track.visible = ratio >= 0
+    track.get_node("Fill").rect_size.x = track.rect_size.x * clamp(ratio, 0.0, 1.0)
+
 func _footer():
     var dirty = _dirty()
+    if not backend.busy and progress_text != "":
+        notice = ""
     var status = notice if notice != "" else backend.status
     if status.begins_with("已检查更新") and not backend.store.discovery.empty():
         status = "可安装 %d    ·    仅收录 %d" % [backend.catalog.size(), backend.store.discovery.size()]
     if dirty:
-        _button(body, "SaveChanges", "保存更改", 1088, 658, 176, "save", "", 27).disabled = backend.busy
+        var save = _button(body, "SaveChanges", "保存更改", 1088, 658, 176, "save", "", 27)
+        save.disabled = backend.busy
+        if not save.disabled:
+            _highlight(save)
         if notice == "" and not backend.busy and not ("失败" in status or "不符合" in status or "错误" in status):
             status = "有未保存的更改" + ("  ·  需重启" if backend.needs_restart() else "")
     var width = 640 if dirty else 780
-    var feedback = _label(body, _short_name(status, _font(20, false), width-10), 410, 658, width, 52, 20, true)
+    feedback = _label(body, _short_name(status, _font(20, false), width-10), 410, 658, width, 52, 20, true)
     feedback.hint_tooltip = status
     feedback.mouse_filter = Control.MOUSE_FILTER_PASS
+    if backend.busy:
+        track = ColorRect.new()
+        track.name = "DownloadTrack"
+        track.color = Color(0.33, 0.2, 0.06, 0.21)
+        track.rect_position = Vector2(420, 711)
+        track.rect_size = Vector2(width - 20, 6)
+        track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        body.add_child(track)
+        var fill = ColorRect.new()
+        fill.name = "Fill"
+        fill.color = Color(0.21, 0.45, 0.32)
+        fill.rect_size.y = 6
+        fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        track.add_child(fill)
+        download_progress(progress_text if progress_text != "" else status, progress_ratio)
+    else:
+        progress_text = ""
+        progress_ratio = -1.0
 
 func _setting(value, method):
     var mod = backend.get_mod_settings(FILTER)
@@ -127,7 +186,7 @@ func _ask():
         var caption = _short_name(names.join("、"), _font(24, false), 438)
         text = caption + " 需要重新加载。\n保存后将退出并重新启动游戏，请先结束当前操作。"
     _label(asking, text, 54, 139, 672, 106, 23, true)
-    _button(asking, "ConfirmChanges", "保存并重启" if restart else "保存更改", 127, 263, 240, "accept", "", 28)
+    _highlight(_button(asking, "ConfirmChanges", "保存并重启" if restart else "保存更改", 127, 263, 240, "accept", "", 28))
     _button(asking, "DiscardChanges", "放弃变更", 425, 263, 220, "discard", "", 25)
     asking.popup_centered(Vector2(780, 380))
 

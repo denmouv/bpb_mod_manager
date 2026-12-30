@@ -1,6 +1,6 @@
 extends Node
 # 管理器更新独立于 Mod 目录，不接收投稿仓库提供的可执行文件。
-const VERSION = "1.1.0"
+const VERSION = "1.1.1"
 const FEED = "/api/manager-update"
 const EXE = "/mods/files/BPB-Mods.exe"
 const RELEASE = "https://github.com/denmouv/bpb_mod_manager/releases/tag/v"
@@ -116,17 +116,13 @@ func _valid(doc):
 func _fetch(path, limit):
 	manager.busy = true
 	manager.job = {"maintenance":true}
-	request = HTTPRequest.new()
-	request.pause_mode = Node.PAUSE_MODE_PROCESS
+	request = load(manager.ROOT + "market_transfer.gd").new()
 	add_child(request)
-	request.max_redirects = 0
-	request.body_size_limit = limit
-	request.timeout = 45
-	request.connect("request_completed", self, "_complete", [path])
-	_notice("正在检查管理器版本…" if path == FEED else "正在下载管理器并校验…")
-	var headers = PoolStringArray(["User-Agent: BPB-Mods/" + VERSION, "Accept-Encoding: identity"])
-	if request.request(manager.store.BASE + path, headers, true) != OK:
-		_complete(-1, 0, [], PoolByteArray(), path)
+	request.connect("progress", ui, "download_progress")
+	request.connect("finished", self, "_complete", [path])
+	var caption = "检查管理器更新" if path == FEED else "下载管理器"
+	_notice(caption + "…")
+	request.start(manager.store.BASE + path, "User-Agent: BPB-Mods/" + VERSION, caption, limit, path == EXE)
 
 func _complete(result, code, _headers, body, path):
 	request.queue_free()
@@ -134,7 +130,7 @@ func _complete(result, code, _headers, body, path):
 	manager.busy = false
 	manager.job = null
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-		_notice("无法取得管理器更新（HTTP %s），保留当前版本。" % code)
+		_notice("管理器更新失败（%s / HTTP %s），保留当前版本，可重试。" % [result, code])
 		return
 	if path == FEED:
 		var meta = JSON.parse(body.get_string_from_utf8()).result

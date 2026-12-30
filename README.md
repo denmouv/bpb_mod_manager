@@ -6,7 +6,7 @@ summary: 安装、更新和回退游戏内管理器，按本机状态清理缓�
 stale: false
 ---
 
-# 背包乱斗 Mod 管理器 1.1.0
+# 背包乱斗 Mod 管理器 1.1.1
 
 [社区网站](https://bpb.iotun.com/) · [Mod 工坊](https://bpb.iotun.com/mods) · [下载 Windows 安装器](https://bpb.iotun.com/mods/files/BPB-Mods.exe) · [作者模板](https://github.com/denmouv/bpb_mod_template)
 
@@ -23,7 +23,7 @@ stale: false
 ## 源码导览
 
 - `Window.cs` 与 `Installer.cs` 管理安装、备份及恢复，`Maintenance.cs` 和 `ManagerUpdate.cs` 负责升级与回退。`Mod.cs` 校验本地包，`Pck.cs` 在玩家本机组合公开格式的资源索引和新增文件。
-- `runtime/market_runtime.gd` 与 `market_store.gd` 管理暂存、版本与提交。market_maintenance.gd 和 market_cache.gd 负责管理器检查与缓存回收，其余三个脚本负责游戏原生界面及重启确认。所有原版样式均从玩家自己的游戏中读取。
+- `runtime/market_runtime.gd` 与 `market_store.gd` 管理暂存、版本与提交。`market_maintenance.gd` 和 `market_cache.gd` 负责管理器检查与缓存回收，`market_transfer.gd` 负责下载与有限重试，其余三个脚本负责游戏原生界面及重启确认。所有原版样式均从玩家自己的游戏中读取。
 - `build.ps1`、`common.ps1`、`test.ps1` 和 `TestHost.cs` 提供独立构建与测试。构建客户端无需游戏文件，验证安装与恢复需要本机提供原版 PCK。
 
 ## 玩家使用
@@ -36,18 +36,20 @@ stale: false
 4. 卸载插件时，在管理器中点插件右侧的 **卸载**，再次确认后保存。若要清理共享 AI 运行环境，先在 AI 辅助设置中操作，其他游戏目录也可能依赖它。
 5. 要移除管理器和桌面导入的 Mod，请退出游戏后打开 BPB-Mods.exe，点 **恢复原版**。个人设置和原版备份保留。游戏升级前建议先恢复。
 
-在游戏内，启停、安装、切换版本和卸载会暂存。点击「保存更改」提交，点击纸页外也会尝试保存并关闭。若无法热加载，选择「保存并重启」或「放弃变更」。单独的词库编辑器仍使用自己的保存按钮。GitHub 发现项目只有仓库链接，请先核实安装要求。
+在游戏内，启停、安装、切换版本和卸载会暂存。点击柔和高亮的「保存更改」提交，点击纸页外也会尝试保存并关闭。若无法热加载，选择「保存并重启」或「放弃变更」。单独的词库编辑器仍使用自己的保存按钮。GitHub 发现项目只有仓库链接，请先核实安装要求。
 
 ## 更新和回退
 
 - 首次从 1.0.0 升级，先退出游戏，下载工坊的 BPB-Mods.exe，确认游戏目录后点 **更新游戏内管理器**。无需先恢复原版。
-- 从 1.1.0 开始，在游戏设置里的 Mod 管理器上方点 **管理器 1.1.0 · 检查更新**。升级前保存或放弃其他更改。
+- 从 1.1.0 开始，在游戏设置里的 Mod 管理器上方点 **管理器 版本号 · 检查更新**。升级前保存或放弃其他更改。
   核对版本、来源和文件摘要，确认后下载并运行 Windows 安装器。请在两小时内正常退出游戏，等更新程序提示完成再启动。
 - 升级只换管理器脚本，保留其他 Mod 的文件、预装信息与启停选择。如需回退，请先关闭游戏，在桌面程序中点 **回退管理器**。
 - 支持已登记的 Windows 安装和带市场的本机专用组合。本机专用组合只允许升级和回退管理器，导入和恢复请用原管理工具。
   不认识的安装、备份损坏、游戏仍在运行或校验不符均不替换。不要移动安装记录、回退副本或原版备份。
 
 ### 何时联网
+
+1.1.1 的市场与管理器下载会在页底显示进度。每次请求限时 120 秒，遇到临时网络或服务故障，分别等待 1 秒、2 秒，最多自动重试两次。文件校验失败时停止安装。
 
 管理器自更新只在点击时请求 [版本清单](https://bpb.iotun.com/api/manager-update)。清单字段如下。
 ``schema=bpb.manager-update.v1``、三段 version、game 为 1.1.10、指向 denmouv/bpb_mod_manager 对应发行标签的 source、
@@ -67,14 +69,14 @@ stale: false
 
 ## 开发与验证
 
-源码包内含七份市场运行时脚本和构建所需文件。使用 PowerShell 7 或 Windows PowerShell 5.1，以及系统 .NET Framework 4.8 的 x64 C# 编译器。以下命令适用于本机允许执行的源码目录。若安全策略要求脚本签名，应通过可信的构建或签名流程验证来源。
+源码包内含八份市场运行时脚本和构建所需文件。使用 PowerShell 7 或 Windows PowerShell 5.1，以及系统 .NET Framework 4.8 的 x64 C# 编译器。以下命令适用于本机允许执行的源码目录。若安全策略要求脚本签名，应通过可信的构建或签名流程验证来源。
 
 ```powershell
 .\build.ps1 -OutDir .\dist
 .\test.ps1 -OriginalPck 'D:\Games\Backpack Battles\BackpackBattles.pck' -OutDir .\dist\tests
 ```
 
-可通过 -RuntimeDir 提供包含 market_runtime.gd、market_store.gd、market_maintenance.gd、market_cache.gd、market_ui.gd、market_dialog.gd 和 market_widgets.gd 的目录。也支持前四份文件在 mod_manager 内，后三份文件在 market_panel 内的目录布局。测试可选 -ExampleZip 额外核验某个规范示例。请提供已知纯净的原版 PCK 作为只读输入。测试宿主仅操作测试输出位置下随机生成的夹具目录。它验证进程活动时拒绝写入、损坏文件、资源索引、Mod ZIP 校验、安装和恢复，并输出可用于隔离验证的 MARKET_PCK 路径。测试生成的 PCK 不应公开分发。
+可通过 -RuntimeDir 提供包含 market_runtime.gd、market_store.gd、market_maintenance.gd、market_cache.gd、market_transfer.gd、market_ui.gd、market_dialog.gd 和 market_widgets.gd 的目录。也支持前五份文件在 mod_manager 内，后三份文件在 market_panel 内的目录布局。测试可选 -ExampleZip 额外核验某个规范示例。请提供已知纯净的原版 PCK 作为只读输入。测试宿主仅操作测试输出位置下随机生成的夹具目录。它验证进程活动时拒绝写入、损坏文件、资源索引、Mod ZIP 校验、安装和恢复，并输出可用于隔离验证的 MARKET_PCK 路径。测试生成的 PCK 不应公开分发。
 
 对有旧版登记的隔离副本，可在普通测试通过后执行以下额外测试。
 测试只读副本中的资源包、当前记录与官方备份，以短时测试进程模拟退出。

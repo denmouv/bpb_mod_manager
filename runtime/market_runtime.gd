@@ -356,18 +356,13 @@ func _activate_download(id, selection):
 func _request(path, limit, task):
 	busy = true
 	job = task
-	request = HTTPRequest.new()
+	request = load(ROOT + "market_transfer.gd").new()
 	add_child(request)
-	request.pause_mode = Node.PAUSE_MODE_PROCESS
-	request.max_redirects = 0
-	request.body_size_limit = limit
-	request.timeout = 25
-	request.connect("request_completed", self, "_completed")
-	_notify("检查更新中…" if job == null else "正在下载并校验…")
-	var headers = PoolStringArray(["User-Agent: BPB-Mods/1.1.0", "Accept-Encoding: identity"])
-	var err = request.request(Store.BASE + path, headers, true)
-	if err != OK:
-		_completed(-1, 0, [], PoolByteArray())
+	request.connect("progress", ui, "download_progress")
+	request.connect("finished", self, "_completed")
+	var caption = "检查市场更新" if job == null else "下载 Mod"
+	_notify(caption + "…")
+	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.1.1", caption, limit, job != null)
 
 func _completed(result, code, _headers, body):
 	var task = job
@@ -376,7 +371,7 @@ func _completed(result, code, _headers, body):
 	job = null
 	busy = false
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-		_notify("请求失败（%s / HTTP %s），保留当前版本" % [result, code])
+		_notify("请求失败（%s / HTTP %s），已保留当前版本，可重试" % [result, code])
 		return
 	if task == null:
 		var rows = store.parse_catalog(JSON.parse(body.get_string_from_utf8()).result)
