@@ -35,19 +35,23 @@ func _start():
 		return
 	items = store.read_state()
 	for item in source:
+		if typeof(item) != TYPE_DICTIONARY or typeof(item.get("id")) != TYPE_STRING or typeof(item.get("builtin")) != TYPE_BOOL or embedded.has(item.id):
+			store.error = "预装记录重复或格式错误，已停止加载和写入"
+			break
 		embedded[item.id] = item
 		if item.builtin:
+			if not item.id in ["bridge", "bpb_enhance"]:
+				store.error = "基础组件记录异常，已停止加载和写入"
+				break
 			continue
+		if not store.valid_id(item.id) or not store.matches(item.get("fingerprint"), "[a-f0-9]{64}"):
+			store.error = "预装标识或安装摘要异常，已停止加载和写入"
+			break
 		var old = items.get(item.id, {})
 		if not old.has("release") and old.get("fingerprint") != item.fingerprint:
-			items[item.id] = {"enabled":true, "fingerprint":item.fingerprint}
+			items[item.id] = {"enabled":old.get("enabled", true), "fingerprint":item.fingerprint}
 	if store.error == "":
-		for id in items:
-			if _present(id):
-				if items[id].enabled:
-					_load_mod(id)
-				elif items[id].has("release") and not _valid_cache(id):
-					_failure(id, "缓存缺失或损坏")
+		store.order.start(self)
 	else:
 		status = store.error
 	ui = load(ROOT + "market_ui.gd").new()
@@ -71,8 +75,8 @@ func _notify(text):
 		status = store.error
 	else:
 		for id in failures:
-			if not edits.has(id):
-				status = id + " " + failures[id] + "，请重新添加。" + text
+			if not edits.has(id) and items.has(id) and items[id].enabled:
+				status = id + " " + failures[id] + "，后续插件未加载。" + text
 				break
 	emit_signal("changed")
 
@@ -124,6 +128,8 @@ func open_github(id):
 			_notify("无法打开 GitHub")
 
 func _load_mod(id):
+	if get_parent().has_node("Mod_" + id):
+		return _failure(id, "入口节点名称冲突")
 	var item = items[id]
 	var path = ""
 	if item.has("release"):
@@ -136,7 +142,9 @@ func _load_mod(id):
 				return _failure(id, "无法挂载")
 		path = entry.entrypoint
 	else:
-		path = embedded[id].entrypoint
+		path = embedded[id].get("entrypoint", "")
+		if typeof(path) != TYPE_STRING or not path.begins_with("res://mods/" + id + "/") or not path.ends_with(".gd") or ".." in path:
+			return _failure(id, "预装入口无效")
 	mounted[id] = _key(item)
 	var script = ResourceLoader.load(path, "Script", true)
 	if script == null or not script.can_instance():
@@ -150,10 +158,10 @@ func _load_mod(id):
 			node.free()
 			return _failure(id, "当前版本需重启")
 	node.name = "Mod_" + id
-	active[id] = node
 	get_parent().add_child(node)
-	if not _running(id):
+	if not is_instance_valid(node) or not node.is_inside_tree() or node.is_queued_for_deletion():
 		return _failure(id, "入口节点未启动")
+	active[id] = node
 	active_versions[id] = _version(id)
 	failures.erase(id)
 	return true
@@ -179,8 +187,11 @@ func _key(item):
 		return item.release.version + ":" + item.release.sha256
 	return item.get("fingerprint", "")
 
+func move_mod(id, delta):
+	return store.order.move(self, id, delta)
+
 func has_changes():
-	return not edits.empty()
+	return not edits.empty() or store.order.changed(self)
 
 func _can_unload(id):
 	if not _running(id):
@@ -207,6 +218,8 @@ func _restart(id):
 	return not store.hot_embedded(embedded[id].entrypoint)
 
 func needs_restart():
+	if store.order.must_restart(self):
+		return true
 	for group in [edits, pending]:
 		for id in group:
 			if _restart(id):
@@ -217,6 +230,7 @@ func discard_changes():
 	if busy:
 		return false
 	edits.clear()
+	store.order.draft.clear()
 	store.tidy(edits)
 	_notify("已放弃修改")
 	return true
@@ -246,7 +260,7 @@ func set_enabled(id, enabled):
 	var target = _target(id)
 	if busy or target.empty() or target.get("removed", false) or typeof(enabled) != TYPE_BOOL:
 		return false
-	if failures.has(id) and not edits.has(id):
+	if failures.has(id) and enabled and not edits.has(id):
 		return false
 	var item = target.duplicate(true)
 	item.enabled = enabled
@@ -262,18 +276,6 @@ func uninstall_mod(id):
 	item.removed = true
 	return _stage(id, item)
 
-func _proposed():
-	var next = items.duplicate(true)
-	for id in edits:
-		if not edits[id].get("removed", false):
-			next[id] = edits[id]
-		elif embedded.has(id):
-			next[id] = {"enabled":false, "removed":true, "fingerprint":embedded[id].fingerprint}
-		else:
-			next.erase(id)
-	return next
-
-
 func save_changes(allow_restart = false):
 	if busy or not has_changes() or typeof(allow_restart) != TYPE_BOOL:
 		return false
@@ -287,6 +289,7 @@ func save_changes(allow_restart = false):
 		error = "缓存恢复或清理失败，请检查本地文件"
 	if ok:
 		edits.clear()
+		store.order.draft.clear()
 		store.tidy(edits)
 	busy = false
 	var done = "已保存，请重启游戏" if needs_restart() else "已保存"
@@ -294,17 +297,18 @@ func save_changes(allow_restart = false):
 	return ok
 
 func _commit(defer):
-	if not store.prepare_cache(edits):
+	if store.error != "" or not store.prepare_cache(edits, items):
 		return "安装包校验或写入失败，未保存"
 	var previous = items
 	var old_errors = failures.duplicate()
-	items = _proposed()
+	var wait = store.order.must_restart(self)
+	items = store.order.proposed(self)
 	var started = []
 	var error = ""
 	# 保留在用节点，先完成所有新入口的加载。失败时逆序释放本批新节点。
 	if not defer:
-		for id in edits:
-			if edits[id].enabled and not _running(id):
+		for id in items:
+			if edits.has(id) and edits[id].enabled and not _running(id):
 				if not _load_mod(id):
 					error = id + " " + failures.get(id, "加载失败")
 					break
@@ -320,6 +324,8 @@ func _commit(defer):
 		items = previous
 		failures = old_errors
 		return error + "，已保留修改"
+	if wait and defer:
+		store.order.deferred = true
 	for id in edits:
 		if not defer and not edits[id].enabled:
 			_deactivate(id)
@@ -365,7 +371,7 @@ func _request(path, limit, task):
 	request.connect("finished", self, "_completed")
 	var caption = "检查市场更新" if job == null else "下载 Mod"
 	_notify(caption + "…")
-	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.1.2", caption, limit, job != null)
+	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.2.0", caption, limit, job != null)
 
 func _completed(result, code, _headers, body):
 	var task = job

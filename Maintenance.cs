@@ -11,7 +11,7 @@ namespace BackpackMods
     // 更新入口与原版安装分开。已登记的组合不重新枚举、导入或选择插件。
     internal sealed class Maintenance
     {
-        internal const string Version = "1.1.2";
+        internal const string Version = "1.2.0";
         readonly string directory, name, local, kit;
         internal readonly Installer Desktop;
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16384, RecursionLimit = 8 };

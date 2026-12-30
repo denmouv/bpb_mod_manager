@@ -20,10 +20,10 @@ namespace BackpackMods
             tests++;
         }
 
-        static void Reject(Action attempt, string label)
+        static InvalidDataException Reject(Action attempt, string label)
         {
             try { attempt(); }
-            catch (InvalidDataException) { Verify(true, label); return; }
+            catch (InvalidDataException error) { Verify(true, label); return error; }
             throw new Exception("expected refusal: " + label);
         }
 
@@ -64,7 +64,7 @@ namespace BackpackMods
             using (var file = File.OpenRead(path))
             {
                 var entries = Pck.Index(file);
-                Verify(entries.Count == (addon ? 9380 : 9379), "entry count " + entries.Count);
+                Verify(entries.Count == (addon ? 9381 : 9380), "entry count " + entries.Count);
                 Verify(entries.Count(e => e.Name == Pck.Market + "market_dialog.gd") == 1, "save dialog");
                 Verify(entries.Count(e => e.Name == Pck.Market + "market_widgets.gd") == 1, "widget script");
                 string text = Pck.Utf8.GetString(entries.Single(e => e.Name == Pck.Scene).Get(file));
@@ -137,7 +137,8 @@ namespace BackpackMods
                     if (!e.Name.StartsWith(Pck.Market, StringComparison.Ordinal) || e.Name.EndsWith("embedded.json"))
                         if (!e.Get(a).SequenceEqual(after[e.Name].Get(b))) throw new Exception("Changed " + e.Name);
                 Verify(after.ContainsKey(Pck.Market + "market_maintenance.gd") &&
-                    after.ContainsKey(Pck.Market + "market_transfer.gd"), "all non-manager bytes preserved");
+                    after.ContainsKey(Pck.Market + "market_transfer.gd") &&
+                    after.ContainsKey(Pck.Market + "market_order.gd"), "all non-manager bytes preserved");
             }
             Verify(manager.Apply(updated, null, false).Hash == updated.Hash, "idempotent upgrade");
             Verify(manager.ChangeMarket(updated, true).Hash == original, "rollback to exact prior PCK");
@@ -171,7 +172,8 @@ namespace BackpackMods
             var installer = new Installer(folder, TestName);
             string target = installer.Target;
             File.WriteAllText(target, "unknown");
-            Reject(() => installer.Inspect(), "unknown file");
+            var error = Reject(() => installer.Inspect(), "unknown file");
+            Verify(error.Message == "未识别到原版游戏，如果修改过游戏请用steam检查文件完整性", "unknown PCK exact message");
             Verify(File.ReadAllText(target) == "unknown" && !Directory.Exists(installer.Folder), "no writes");
             File.Copy(source, target, true);
             var pure = installer.Inspect();

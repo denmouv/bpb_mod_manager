@@ -6,6 +6,7 @@ const HIDDEN_IDS = ["bridge", "bpb_enhance", "bpb_market_manager"]
 var folder = "user://bpb_market_v1/" + OS.get_executable_path().sha256_text().substr(0, 16) + "/"
 var cleaner = preload("res://mods/bpb_market_manager/market_cache.gd").new()
 var error = ""
+var order = preload("res://mods/bpb_market_manager/market_order.gd").new()
 var discovery = []
 
 func matches(value, pattern):
@@ -150,10 +151,15 @@ func cached(id, entry):
 	path = staged.get(path, path)
 	return checked(path, entry) and isolated(path, id, entry)
 
-func prepare_cache(edits):
+func prepare_cache(edits, previous):
 	for id in edits:
 		var item = edits[id]
 		if item.has("release") and not item.get("removed", false):
+			# 损坏包也能停用。仅允许保持原记录及摘要，不能跳过新包校验。
+			var old = previous.get(id, {})
+			if not item.enabled and old.has("release") and old.github == item.github and not staged.has(zip_path(item.release)):
+				if JSON.print(old.release, "", true) == JSON.print(item.release, "", true):
+					continue
 			if not valid_release(id, item.github, item.release) or not cached(id, item.release):
 				return false
 	var directory = Directory.new()
@@ -212,7 +218,7 @@ func read_state():
 			return {}
 		current += ".bak"
 	var doc = load_json(current)
-	if typeof(doc) != TYPE_DICTIONARY or doc.get("schema") != "bpb.installed.v1" or typeof(doc.get("items")) != TYPE_DICTIONARY:
+	if not order.valid(doc):
 		error = "安装记录损坏，已停止加载和写入"
 		return {}
 	for id in doc.items:
@@ -227,7 +233,7 @@ func read_state():
 		elif not matches(item.get("fingerprint"), "[a-f0-9]{64}"):
 			error = "本机安装摘要不匹配"
 			return {}
-	return doc.items
+	return order.reorder(doc.items, doc.get("order", doc.items.keys()))
 
 func save_state(items):
 	if error != "":
@@ -235,7 +241,7 @@ func save_state(items):
 	var path = folder + "installed.json"
 	var directory = Directory.new()
 	var file = File.new()
-	var text = JSON.print({"schema":"bpb.installed.v1","items":items})
+	var text = JSON.print({"schema":"bpb.installed.v1","items":items,"order":items.keys()}, "", false)
 	if text.to_utf8().size() > 2097152 or file.open(path + ".part", File.WRITE) != OK:
 		return false
 	file.store_string(text)
@@ -334,51 +340,4 @@ func _newer(version, current):
 	return false
 
 func rows(m):
-	var result = []
-	var ids = m.embedded.keys()
-	for group in [m.items, m.catalog, m.pending, m.edits]:
-		for id in group:
-			if not id in ids:
-				ids.append(id)
-	for id in ids:
-		var fixed = m.embedded.get(id, {})
-		var builtin = fixed.get("builtin", false)
-		var local = m._target(id)
-		var dirty = m.edits.has(id)
-		var removing = dirty and local.get("removed", false)
-		var problem = "" if dirty else m.failures.get(id, "")
-		var installed = builtin or dirty or (m._present(id) and problem == "")
-		var desired = builtin or (not removing and local.get("enabled", false))
-		var restart = m._restart(id)
-		if not installed and not m.catalog.has(id) and not m.pending.has(id) and not m.failures.has(id):
-			continue
-		var meta = m.catalog.get(id, {})
-		var versions = []
-		for entry in meta.get("versions", []):
-			versions.append(entry.version)
-		var version = local.get("release", {}).get("version", fixed.get("version", "")) if installed else ""
-		var running = builtin or m._running(id)
-		var actual = version if builtin else (m.active_versions.get(id, "") if running else "")
-		var description = meta.get("description", "")
-		if builtin:
-			description = "本机扩展，需关闭游戏后在桌面管理器中启停。"
-		elif not m.catalog.has(id):
-			description = "本机已安装的扩展。检查更新后可查看版本和作者信息。"
-		if problem != "":
-			description = problem + "。请检查更新后重新添加该版本。"
-		elif dirty or restart:
-			var now = "当前运行 v" + actual if running else "当前未运行"
-			var target = "启用 v" + version if desired else ("移除" if removing else "停用")
-			description = now + ("，重启后" if restart else "，保存后") + target + "。"
-		result.append({
-			"id":id, "name":meta.get("name", local.get("name", fixed.get("name", id))),
-			"author":meta.get("author", ""), "description":fixed.get("description", description),
-			"github":meta.get("github", local.get("github", "")),
-			"version":version, "versions":versions, "installed":installed,
-			"enabled":running, "active_version":actual, "builtin":builtin,
-			"desired_enabled":desired, "dirty":dirty, "removing":removing,
-			"load_error":problem,
-			"configurable":m.get_mod_settings(id) != null, "pending_restart":restart,
-			"update_available":installed and not versions.empty() and _newer(versions[0], version)
-		})
-	return result
+	return order.rows(m)

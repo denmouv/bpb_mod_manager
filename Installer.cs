@@ -61,7 +61,7 @@ namespace BackpackMods
             string record = Path.Combine(Folder, result.Hash + ".state");
             Plain(record);
             Pck.Check(File.Exists(record) && new FileInfo(record).Length <= 4096,
-                "无法识别当前 PCK。若使用过其他管理器，请先用原工具恢复 1.1.10 原版。");
+                "未识别到原版游戏，如果修改过游戏请用steam检查文件完整性");
             var lines = File.ReadAllLines(record, Pck.Utf8);
             Pck.Check(lines.Length >= 1 && lines.Length <= 33 && lines[0] == "bpb.win.v1 " + result.Hash,
                 "安装记录无效，未改动游戏。");

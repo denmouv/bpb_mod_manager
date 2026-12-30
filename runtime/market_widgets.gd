@@ -142,7 +142,9 @@ func _scroll(parent, key, point, size, height):
     parent.add_child(scroll)
     var content = Control.new()
     content.name = "Items"
-    content.rect_min_size = Vector2(size.x - 28, height)
+    # 原版滚动条材质含透明边，实际最小宽度超出默认主题的占位。
+    var rail = max(28,ceil(scroll.get_v_scrollbar().get_combined_minimum_size().x))
+    content.rect_min_size = Vector2(size.x-rail,height)
     scroll.add_child(content)
     return scroll
 
@@ -176,3 +178,82 @@ func _check(parent, key, caption, value, x, y, method):
         toggle.add_stylebox_override(style, credits.get_stylebox("focus"))
     toggle.connect("toggled", self, "_setting", [method])
     parent.add_child(toggle)
+
+
+# 左栏展示下次加载计划，状态只描述这次实际加载结果和已暂存的变更。
+func _load_state(row):
+    if row.builtin:
+        return "基础组件 · 固定"
+    if row.get("load_error","") != "":
+        return "加载失败"
+    if row.get("blocked_by","") != "":
+        return "加载受阻"
+    if not row.enabled:
+        return "待启用" if row.dirty else "未加载"
+    return "已加载"
+
+
+func _order_button(parent,row,up,y,busy):
+    var op = "up" if up else "down"
+    var caption = "上移" if up else "下移"
+    var key = ("MoveUp_" if up else "MoveDown_") + row.id
+    var btn = _quiet(parent,key,caption,168 if up else 222,y+12,49,op,row.id,18)
+    btn.flat = false
+    btn.rect_size.y = 43
+    btn.disabled = busy or not row.get("can_move_"+op,false)
+    btn.hint_tooltip = ("暂时无法调整" if busy else caption + "「" + row.name + "」")
+    if btn.disabled:
+        btn.mouse_default_cursor_shape = Control.CURSOR_ARROW
+        btn.add_color_override("font_color_disabled",Color(0.30,0.18,0.10,0.42))
+    for variant in ["normal","hover","pressed","disabled","focus"]:
+        var style = StyleBoxFlat.new()
+        var alpha = {"normal":0.13,"disabled":0.04,"hover":0.23,"pressed":0.31,"focus":0.20}
+        style.bg_color = Color(0.35,0.17,0.04,alpha[variant])
+        style.set_corner_radius_all(5)
+        btn.add_stylebox_override(variant,style)
+
+
+func _planned_row(parent,row,y,busy):
+    var width = 259 if row.builtin else 151
+    if selected==row.id:
+        var accent = ColorRect.new()
+        accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        accent.rect_position = Vector2(0,y+1)
+        accent.rect_size = Vector2(276,65)
+        accent.color = Color(0.58,0.30,0.04,0.16)
+        parent.add_child(accent)
+    var title = _short_name(row.name,_font(22,true),width-8)
+    var tab = _button(parent,"Mod_"+row.id,title,10,y,width,"tab",row.id,22)
+    tab.rect_size.y = 37
+    tab.align = Button.ALIGN_LEFT
+    tab.hint_tooltip = row.name
+    var state = _load_state(row)
+    var color = DETAIL_COLOR
+    if state == "已加载":
+        color = READY_COLOR
+    elif row.get("load_error","") != "" or row.get("blocked_by","") != "":
+        color = WARN_COLOR
+    if row.get("order_dirty",false):
+        state += " · 已调整"
+    var text = _short_name(state,_font(17,false),width-2)
+    var line = _label(parent,text,11,y+39,width,27,17)
+    line.name = "LoadState_"+row.id
+    line.add_color_override("font_color",color)
+    if not row.builtin:
+        _order_button(parent,row,true,y,busy)
+        _order_button(parent,row,false,y,busy)
+
+
+func _fit_popup(dialog,screen,area):
+    var ratio = min(screen.x/1920.0,screen.y/1080.0)
+    if ratio<1.0:
+        ratio = min(1.0,min(screen.x/1590.0,screen.y/820.0))
+    dialog.rect_scale = Vector2(ratio,ratio)
+    dialog.rect_position = ((screen-area*ratio)*0.5).floor()
+
+
+func _restore_scroll(scroll,offset):
+    # ScrollContainer 在子控件完成布局前会把非零位置钳回零。
+    yield(get_tree(),"idle_frame")
+    if is_instance_valid(scroll) and scroll.is_inside_tree():
+        scroll.scroll_vertical = offset

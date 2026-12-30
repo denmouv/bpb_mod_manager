@@ -8,6 +8,7 @@ var page
 var shade
 var body
 var notice = ""
+var confirm = ""
 var settings_draft = {}
 var settings_owner
 var asking
@@ -27,8 +28,8 @@ func _discovery(parent, row, x, y, wide):
     _label(parent, title, x, y, width-110, 48, font_size)
     _label(parent, "仅收录", x+width-100, y, 100, 48, 21, true).add_color_override("font_color", DETAIL_COLOR)
     var meta = "v" + row.version + "   ·   来源 " + row.author
-    _label(parent, meta, x, y+46, width, 34, 19).add_color_override("font_color", DETAIL_COLOR)
-    var info = _label(parent, row.description, x, y+76, width, 72, 19)
+    _label(parent, meta, x, y+51, width, 31, 19).add_color_override("font_color", DETAIL_COLOR)
+    var info = _label(parent, row.description, x, y+83, width, 66, 19)
     info.hint_tooltip = row.description
     info.mouse_filter = Control.MOUSE_FILTER_PASS
     _button(parent, "Discover_" + row.id, "查看 GitHub  ›", x-12, y+152, 180, "discover", row.id, 23).hint_tooltip = row.github
@@ -184,12 +185,16 @@ func _ask():
     _divider(asking, 105, 126, 570)
     var text = "关闭前可以保存本次修改，或恢复到上次保存的状态。"
     if restart:
+        var ordering = false
         var names = PoolStringArray()
         for row in backend.get_rows():
+            ordering = ordering or row.get("order_dirty",false)
             if row.pending_restart:
                 names.append(row.name)
         var caption = _short_name(names.join("、"), _font(24, false), 438)
         text = caption + " 需要重新加载。\n保存后将重启游戏。插件重载完成后可查看更新结果。"
+        if ordering:
+            text = "保存后会重启游戏，按左侧顺序从上到下加载。\n遇到错误时，仅运行出错项之前已加载的 Mod。"
     _label(asking, text, 54, 139, 672, 106, 23, true)
     _highlight(_button(asking, "ConfirmChanges", "保存并重启" if restart else "保存更改", 127, 263, 240, "accept", "", 28))
     _button(asking, "DiscardChanges", "放弃变更", 425, 263, 220, "discard", "", 25)
@@ -267,3 +272,53 @@ func _close():
         asking.hide()
     if is_instance_valid(page):
         page.hide()
+
+
+func _explain_load(parent,row):
+    var cause = "已列入加载顺序，当前尚未运行。"
+    var help = "保存并重启游戏后，在这里查看加载结果。"
+    var blocked = row.get("blocked_by","")
+    if row.load_error!="":
+        cause = "加载失败    "+row.load_error
+        help = _repair_hint(row)
+        if _repair_available(row):
+            _button(parent,"DetailRepair_"+row.id,"修复此版",2,275,140,"repair",row.id)
+        if row.installed:
+            var text = "确认卸载" if confirm==row.id else "卸载"
+            var x = 166 if _repair_available(row) else 2
+            _quiet(parent,"DetailRemove_"+row.id,text,x,275,128,"remove",row.id).add_color_override("font_color",WARN_COLOR)
+    elif blocked!="":
+        var name = blocked
+        for source in backend.get_rows():
+            if source.id == blocked:
+                name = source.name
+                break
+        var short = _short_name(name,_font(24,false),520)
+        cause = "「"+short+"」加载失败，此项未加载。"
+        help = "可调整顺序或停用出错的 Mod，再保存更改。"
+    var top = 120 if blocked!="" or row.load_error!="" else 212
+    var status = _label(parent,_short_name(cause,_font(24,false),918),18,top,926,54,24)
+    status.name = "LoadReason"
+    status.hint_tooltip = cause if blocked=="" else blocked+" · "+cause
+    status.mouse_filter = Control.MOUSE_FILTER_PASS
+    status.add_color_override("font_color",WARN_COLOR)
+    _label(parent,help,18,top+68,926,56,21).add_color_override("font_color",DETAIL_COLOR)
+
+
+func _repair_available(row):
+    return row.installed and row.load_error!="" and not row.dirty and row.version!="" and row.version in row.versions
+
+
+func _repair_hint(row):
+    if _repair_available(row):
+        return "可修复本机版本 v"+row.version+"，或调整顺序、停用、卸载后保存。"
+    return "当前目录没有这个版本，可先停用或卸载。检查更新后可在市场选择可用版本。"
+
+
+func _repair(id):
+    for row in backend.get_rows():
+        if row.id==id and _repair_available(row):
+            backend.install_mod(id,row.version)
+            return
+    notice = "当前目录没有对应的本机版本，未开始修复。"
+    call("_changed")

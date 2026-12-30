@@ -146,7 +146,7 @@ namespace BackpackMods
                     builtin = false, fingerprint = mod.Fingerprint
                 });
             }
-            foreach (string name in new[] { "market_runtime.gd", "market_store.gd", "market_maintenance.gd", "market_cache.gd", "market_transfer.gd", "market_ui.gd", "market_widgets.gd", "market_dialog.gd" })
+            foreach (string name in new[] { "market_runtime.gd", "market_store.gd", "market_maintenance.gd", "market_cache.gd", "market_transfer.gd", "market_order.gd", "market_ui.gd", "market_widgets.gd", "market_dialog.gd" })
             using (var data = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
             {
                 Check(data != null && data.Length > 0, "缺少市场组件 " + name);

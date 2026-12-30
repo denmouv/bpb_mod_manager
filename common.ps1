@@ -10,7 +10,7 @@ function Get-BpbRuntimeFiles([string]$RuntimeDir) {
     }
     $RuntimeDir = (Resolve-Path -LiteralPath $RuntimeDir).Path
     $files = [ordered]@{}
-    foreach ($name in 'market_runtime.gd','market_store.gd','market_maintenance.gd','market_cache.gd','market_transfer.gd','market_ui.gd','market_widgets.gd','market_dialog.gd') {
+    foreach ($name in 'market_runtime.gd','market_store.gd','market_maintenance.gd','market_cache.gd','market_transfer.gd','market_order.gd','market_ui.gd','market_widgets.gd','market_dialog.gd') {
         $path = Join-Path $RuntimeDir $name
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
             $group = if ($name -in 'market_ui.gd','market_widgets.gd','market_dialog.gd') { 'market_panel' } else { 'mod_manager' }

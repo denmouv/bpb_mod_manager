@@ -2,27 +2,28 @@ extends "res://mods/bpb_market_manager/market_dialog.gd"
 # 市场只负责显示和收集选择。所有目录、版本、加载操作交给运行时。
 const SUBMIT = "https://bpb.iotun.com/mods/submit"
 const PAGE = Vector2(1560, 792)
-const PANE = Vector2(1004, 466)
+const PANE = Vector2(1018, 466)
+
+const STEP = 70
 
 var nav
 var right
-
+var follow = ""
 var versions = {}
-var confirm = ""
 var queued = false
 var initialized = false
 
 var more = ""
 
 
-func _tab(menu, id, title, y):
-    var key = "MarketTab" if id == "" else "Mod_" + id
-    var caption = _short_name(title, _font(24, true), 196)
-    var btn = _button(menu, key, caption, 13, y, 233, "tab", id, 28 if id == "" else 24)
-    btn.align = Button.ALIGN_LEFT
-    btn.hint_tooltip = title
-    if selected == id:
-        _label(menu, "›", 255, y-2, 24, 51, 35, true)
+func _process(_delta):
+    if not is_instance_valid(page) or not page.visible:
+        return
+    var screen = get_viewport().get_visible_rect().size
+    _fit_popup(page,screen,PAGE)
+    if is_instance_valid(asking) and asking.visible:
+        _fit_popup(asking,screen,asking.rect_size)
+
 
 func setup(runtime):
     backend = runtime
@@ -67,9 +68,9 @@ func _create():
     paper.scale = Vector2(PAGE.y / texture_size.x, PAGE.x / texture_size.y)
     page.add_child(paper)
     native.free()
-    _label(page, "Mod 管理器", 142, 58, 545, 77, 40)
+    _label(page, "Mod 管理器", 142, 58, 435, 77, 40)
     _divider(page, 122, 138, 1310)
-    _divider(page, 425, 161, 465, true)
+    _divider(page, 455, 161, 465, true)
     _divider(page, 122, 642, 1310)
     _quiet(page, "CreateMod", "制作与投稿  ›", 120, 658, 192, "create")
     _quiet(page, "Community", "关于", 314, 658, 84, "community", "", 21).hint_tooltip = "背包乱斗补给站 · bpb.iotun.com"
@@ -85,6 +86,7 @@ func _open():
     more = ""
     shade.show()
     page.popup_centered(PAGE)
+    _fit_popup(page,get_viewport().get_visible_rect().size,PAGE)
     _draw(true)
     if not initialized and not backend.busy:
         initialized = true
@@ -115,7 +117,7 @@ func _draw(reset_scroll = false):
     var detail = null
     for row in backend.get_rows():
         row.symbol = backend.catalog.get(row.id, {}).get("icon", "")
-        if row.enabled:
+        if row.builtin or row.desired_enabled:
             active.append(row)
             if row.id == selected:
                 detail = row
@@ -123,13 +125,21 @@ func _draw(reset_scroll = false):
             public_rows.append(row)
     if detail == null:
         selected = ""
-    nav = _scroll(body, "Navigation", Vector2(124, 162), Vector2(309, 466), 136 + 65 * active.size())
+    var market = _button(body,"MarketTab","Mod 市场",133,153,248,"tab","",28)
+    market.align = Button.ALIGN_LEFT
+    if selected == "":
+        _label(body,"›",383,152,24,51,35,true)
+    var hint = _label(body,"从上到下加载，遇错停止",133,210,287,38,21)
+    hint.name = "OrderHint"
+    hint.add_color_override("font_color",DETAIL_COLOR)
+    _divider(body,128,251,278)
+    nav = _scroll(body,"Navigation",Vector2(124,262),Vector2(334,362),STEP*active.size())
     var menu = nav.get_node("Items")
-    _tab(menu, "", "Mod 市场", 0)
-    _divider(menu, 5, 63, 250)
-    _label(menu, "已启用  ·  " + str(active.size()), 12, 74, 240, 40, 20)
     for i in active.size():
-        _tab(menu, active[i].id, active[i].name, 127 + 65*i)
+        _planned_row(menu,active[i],STEP*i,backend.busy)
+        if active[i].id == follow:
+            prev_left = int(clamp(prev_left, max(0,(i+1)*STEP-nav.rect_size.y),i*STEP))
+    follow = ""
     for entry in backend.store.discovery:
         var listing = entry.duplicate()
         listing.installable = false
@@ -143,8 +153,8 @@ func _draw(reset_scroll = false):
         _market(content, public_rows)
     _footer()
     _quiet(body, "CheckUpdates", "正在处理…" if backend.busy else "检查更新", 1248, 70, 176, "refresh", "", 24).disabled = backend.busy
-    nav.set_deferred("scroll_vertical", prev_left)
-    right.set_deferred("scroll_vertical", prev_right)
+    _restore_scroll(nav,prev_left)
+    _restore_scroll(right,prev_right)
 
 func _market(parent, rows):
     if rows.empty():
@@ -170,36 +180,40 @@ func _market(parent, rows):
 func _item(parent, row, x, y, wide):
     var id = row.id
     var width = 940 if wide else 446
-    var state = "已启用" if row.enabled else ("已停用" if row.installed else "未安装")
+    var state = "已加载" if row.enabled else ("已停用" if row.installed else "未安装")
     if row.update_available:
         state = "可更新"
     if row.dirty:
         state = "待卸载" if row.removing else ("待启用" if row.desired_enabled else "待停用")
         if row.desired_enabled and row.enabled:
             state = "待切换"
-    if row.load_error != "":
-        state = "加载失败"
+    elif row.load_error != "" or row.get("blocked_by","") != "":
+        state = _load_state(row)
+    elif not row.enabled and row.desired_enabled:
+        state = "未加载"
     var inset = _author_icon(parent, row, x, y+10)
     var start = x + inset
     var title_size = 34 if wide else 26
     var room = width - inset - 118
     _label(parent, _short_name(row.name, _font(title_size, false), room), start, y, room, 48, title_size)
-    var mark = _label(parent, state, x+width-100, y, 100, 48, 21, true)
-    mark.add_color_override("font_color", READY_COLOR if state == "已启用" else WARN_COLOR)
+    var mark = _label(parent, state, x+width-112, y, 112, 48, 20, true)
+    mark.add_color_override("font_color", READY_COLOR if state == "已加载" else WARN_COLOR)
     var current = row.active_version if row.enabled else row.version
     if row.dirty and row.desired_enabled:
         current = row.version
-    if not row.installed and not row.versions.empty():
+    if not row.installed and row.load_error=="" and not row.versions.empty():
         current = versions.get(id, row.versions[0])
     var meta = PoolStringArray()
     if current != "":
         meta.append("v" + current)
     if row.author != "":
         meta.append(row.author)
-    _label(parent, _short_name(meta.join("   ·   "), _font(19, false), width-5), x, y+46, width, 34, 19).add_color_override("font_color", DETAIL_COLOR)
+    _label(parent, _short_name(meta.join("   ·   "), _font(19, false), width-5), x, y+51, width, 31, 19).add_color_override("font_color", DETAIL_COLOR)
     var left = x
     var baseline = y + (164 if wide else 152)
-    _label(parent, row.description, left, y+76, x+width-left, 68, 22 if wide else 20)
+    var description = _label(parent,row.description,left,y+83,x+width-left,66,22 if wide else 20)
+    description.hint_tooltip = row.description
+    description.mouse_filter = Control.MOUSE_FILTER_PASS
     var choice = versions.get(id, "")
     var chosen = choice if choice in row.versions else ("" if row.versions.empty() else row.versions[0])
     versions[id] = chosen
@@ -207,7 +221,13 @@ func _item(parent, row, x, y, wide):
         _button(parent, "Toggle_" + id, "撤销" + state.substr(1), left-15, baseline, 140, "undo", id)
         _label(parent, "需重启" if row.pending_restart else "保存后生效", left+142, baseline, 162, 50, 20).add_color_override("font_color", DETAIL_COLOR)
         return
-    if row.installed:
+    if row.load_error!="":
+        if _repair_available(row):
+            _button(parent,"Add_"+id,"修复此版",left-12,baseline,136,"repair",id).hint_tooltip = "修复本机版本 v"+row.version
+        if row.desired_enabled:
+            var dx = 139 if _repair_available(row) else -12
+            _quiet(parent,"Toggle_"+id,"停用",left+dx,baseline,116,"toggle",id)
+    elif row.installed:
         var action = "停用" if row.desired_enabled else "启用"
         if row.enabled and row.configurable:
             _button(parent, "Settings_" + id, "设置", left-15, baseline, 96, "tab", id, 26)
@@ -215,14 +235,16 @@ func _item(parent, row, x, y, wide):
         else:
             _button(parent, "Toggle_" + id, action, left-12, baseline, 133, "toggle", id)
     elif chosen != "":
-        _button(parent, "Add_" + id, "修复此版" if row.load_error != "" else "下载安装", left-12, baseline, 136, "install", id)
+        _button(parent,"Add_"+id,"下载安装",left-12,baseline,136,"install",id)
     _quiet(parent, "More_" + id, "收起  ‹" if more == id else "版本与管理  ›", x+width-144, baseline, 144, "more", id)
     if more == id:
         _actions(parent, row, chosen, x, baseline+56, width)
     elif wide:
         _divider(parent, x, baseline+78, width)
         var hint = "在左侧选择已启用的 Mod，打开它的设置。"
-        if row.update_available:
+        if row.load_error!="":
+            hint = _repair_hint(row)
+        elif row.update_available:
             hint = "发现新版本。打开「版本与管理」即可更新。"
         elif not row.installed:
             hint = "安装包中的脚本随游戏运行。请只安装你信任的 Mod。"
@@ -248,17 +270,30 @@ func _actions(parent, row, chosen, x, y, width):
         _quiet(parent, "Remove_" + id, text, x+width-101, y+12, 101, "remove", id, 20).add_color_override("font_color", WARN_COLOR)
 
 func _details(parent, row):
-    var offset = _author_icon(parent, row, 18, 14)
-    _label(parent, _short_name(row.name, _font(34, false), 752), 18+offset, 0, 760, 52, 34)
-    _label(parent, "v" + row.active_version, 18, 52, 760, 32, 20).add_color_override("font_color", DETAIL_COLOR)
+    var offset = _author_icon(parent,row,18,14)
+    var title = _label(parent,_short_name(row.name,_font(34,false),747-offset),18+offset,0,756-offset,52,34)
+    title.hint_tooltip = row.name
+    title.mouse_filter = Control.MOUSE_FILTER_PASS
+    var state = _load_state(row)
+    var version = row.active_version if row.enabled else row.version
+    if version != "":
+        state += "    v"+version
+    if row.get("order_dirty",false):
+        state += "    ·    顺序已调整，待保存"
+    _label(parent,state,18,53,760,39,20).add_color_override("font_color",DETAIL_COLOR)
     _divider(parent, 18, 98, 925)
-    _label(parent, row.description, 18, 108, 926, 82, 22)
+    if row.get("load_error","")=="" and row.get("blocked_by","")=="":
+        var summary = _label(parent,row.description,18,108,926,78,22)
+        summary.hint_tooltip = row.description
+        summary.mouse_filter = Control.MOUSE_FILTER_PASS
     if not row.builtin:
         _quiet(parent, "DetailToggle_" + row.id, "撤销变更" if row.dirty else "停用", 804, 4, 134, "undo" if row.dirty else "toggle", row.id)
     if row.get("dirty", false):
         _label(parent, "有未保存的更改。撤销后可以继续配置。", 18, 215, 920, 75)
     elif row.builtin:
         _label(parent, "本机组件", 18, 215, 975, 75)
+    elif row.load_error != "" or row.get("blocked_by","") != "" or not row.enabled:
+        _explain_load(parent,row)
     elif row.configurable:
         var mod = backend.get_mod_settings(row.id)
         var caption = "打开设置"
@@ -273,6 +308,8 @@ func _details(parent, row):
 
 func _act(action, id):
     if action in ["close", "save", "accept", "discard"]:
+        if action in ["discard","accept"]:
+            follow = selected
         _decide(action)
         return
     if backend.busy and not action in ["tab", "github", "open", "create", "community", "discover"]:
@@ -282,6 +319,12 @@ func _act(action, id):
         confirm = ""
         _changed()
     match action:
+        "up","down":
+            follow = id
+            if not backend.move_mod(id,-1 if action=="up" else 1):
+                follow = ""
+                notice = "无法移动这一项。"
+                _changed()
         "open":
             _open()
         "undo":
@@ -297,6 +340,7 @@ func _act(action, id):
         "tab":
             more = ""
             selected = id
+            follow = id
             call_deferred("_draw", true)
         "refresh":
             versions.clear()
@@ -311,6 +355,8 @@ func _act(action, id):
             if OS.shell_open(SUBMIT) != OK:
                 notice = "无法打开浏览器，请访问 bpb.iotun.com/mods/submit"
                 _changed()
+        "repair":
+            _repair(id)
         "install":
             backend.install_mod(id, versions[id])
         "configure":

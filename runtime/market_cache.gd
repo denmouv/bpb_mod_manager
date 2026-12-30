@@ -5,7 +5,7 @@ func _references(store, path, keep):
 	if not File.new().file_exists(path):
 		return true
 	var doc = store.load_json(path)
-	if typeof(doc) != TYPE_DICTIONARY or doc.get("schema") != "bpb.installed.v1" or typeof(doc.get("items")) != TYPE_DICTIONARY:
+	if not store.order.valid(doc):
 		return false
 	for id in doc.items:
 		var item = doc.items[id]
@@ -141,7 +141,7 @@ func result_notice(manager):
 	var current = store.load_json(path)
 	var previous = store.load_json(path + ".bak")
 	for doc in [current, previous]:
-		if typeof(doc) != TYPE_DICTIONARY or doc.get("schema") != "bpb.installed.v1" or typeof(doc.get("items")) != TYPE_DICTIONARY:
+		if not store.order.valid(doc):
 			return ""
 	var activated = []
 	var inactive = 0
