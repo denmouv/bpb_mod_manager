@@ -1,6 +1,6 @@
 extends Node
 # 管理器更新独立于 Mod 目录，不接收投稿仓库提供的可执行文件。
-const VERSION = "1.1.1"
+const VERSION = "1.1.2"
 const FEED = "/api/manager-update"
 const EXE = "/mods/files/BPB-Mods.exe"
 const RELEASE = "https://github.com/denmouv/bpb_mod_manager/releases/tag/v"
@@ -26,6 +26,15 @@ func _attach(page):
 	_control(page, "ManagerVersion", "管理器 " + VERSION + " · 检查更新", 590, 70, 313, "check")
 	_control(page, "CleanCache", "清理缓存", 918, 70, 138, "clean")
 	_control(page, "RemoveHelp", "卸载说明", 1076, 70, 143, "help")
+	page.connect("about_to_show", self, "_report_update", [page], CONNECT_DEFERRED)
+	_report_update(page)
+
+func _report_update(page):
+	if not is_instance_valid(page) or not page.visible or is_instance_valid(ui.asking):
+		return
+	var summary = manager.update_notice()
+	if summary != "":
+		_prompt("插件更新结果", summary + "\n不再使用的缓存会自动清理，也可点「清理缓存」。", false)
 
 func _control(parent, key, text, x, y, width, action):
 	var button = ui._quiet(parent, key, text, x, y, width, "", "", 22)

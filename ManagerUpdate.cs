@@ -50,8 +50,7 @@ namespace BackpackMods
             try
             {
                 AfterExit(args);
-                MessageBox.Show("管理器已更新至 " + Maintenance.Version +
-                    "，已保留其他 Mod 的选择。现在可以重新启动游戏。", "Mod 管理器");
+                MessageBox.Show("旧版管理器已替换，回退备份和 Mod 选择已保留。\n重新打开游戏即可使用 " + Maintenance.Version + "。", "Mod 管理器");
             }
             catch (Exception e)
             {

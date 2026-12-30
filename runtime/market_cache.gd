@@ -115,3 +115,86 @@ func collect(store, items, edits, mounted, manual):
 		else:
 			push_warning("无法清理缓存 " + key)
 	return count
+
+# 只有正式安装记录与运行中的入口相符才报告生效。上一份安装记录可能仍引用旧包。
+func result_notice(manager):
+	var store = manager.store
+	if store.error != "" or manager.has_changes() or manager.needs_restart():
+		return ""
+	var path = store.folder + "installed.json"
+	var file = File.new()
+	if not file.file_exists(path) or not file.file_exists(path + ".bak"):
+		return ""
+	var receipt = store.folder + "update-receipt.txt"
+	var current_hash = file.get_sha256(path)
+	var previous_hash = file.get_sha256(path + ".bak")
+	if current_hash.length() != 64 or previous_hash.length() != 64 or current_hash == previous_hash:
+		return ""
+	var key = (current_hash + previous_hash).sha256_text()
+	if file.file_exists(receipt):
+		if file.open(receipt, File.READ) != OK:
+			return ""
+		var last = file.get_as_text() if file.get_len() == 64 else ""
+		file.close()
+		if last == key or not store.matches(last, "[a-f0-9]{64}"):
+			return ""
+	var current = store.load_json(path)
+	var previous = store.load_json(path + ".bak")
+	for doc in [current, previous]:
+		if typeof(doc) != TYPE_DICTIONARY or doc.get("schema") != "bpb.installed.v1" or typeof(doc.get("items")) != TYPE_DICTIONARY:
+			return ""
+	var activated = []
+	var inactive = 0
+	var skipped = 0
+	var backup = false
+	var upgrade = true
+	for id in current.items:
+		var item = current.items[id]
+		var old = previous.items.get(id)
+		if typeof(item) != TYPE_DICTIONARY or typeof(old) != TYPE_DICTIONARY:
+			continue
+		if not store.valid_release(id, item.get("github"), item.get("release")) or not store.valid_release(id, old.get("github"), old.get("release")):
+			continue
+		if old.github != item.github or old.release.version == item.release.version:
+			continue
+		var known = manager.items.get(id, {})
+		if manager._key(known) != manager._key(item) or item.get("enabled") != known.get("enabled"):
+			return ""
+		if manager.failures.has(id) or not manager._valid_cache(id):
+			skipped += 1
+			continue
+		if item.enabled:
+			if not manager._running(id) or manager.active_versions.get(id) != item.release.version or manager.mounted.get(id) != manager._key(item):
+				skipped += 1
+				continue
+			upgrade = upgrade and store._newer(item.release.version,old.release.version)
+			activated.append(known.name if known.name.length() <= 8 else "插件")
+		elif not manager._running(id):
+			inactive += 1
+		else:
+			skipped += 1
+			continue
+		if store.checked(store.zip_path(old.release), old.release):
+			backup = true
+	if activated.empty() and inactive == 0:
+		return ""
+	if file.get_sha256(path) != current_hash or file.get_sha256(path + ".bak") != previous_hash:
+		return ""
+	if file.open(receipt, File.WRITE) == OK:
+		file.store_string(key)
+		file.close()
+	return _summary(activated, inactive, skipped, backup, upgrade)
+
+func _summary(activated, inactive, skipped, backup, upgrade):
+	var parts = PoolStringArray()
+	if not activated.empty():
+		var label = activated[0] if activated.size() == 1 else "%d 个插件" % activated.size()
+		var action = "旧版已卸载，新版已生效。" if upgrade else "原版本已卸载，所选版本已生效。"
+		parts.append(label + " · " + action)
+	if inactive > 0:
+		parts.append("%d 个插件已更新，仍处于停用状态。" % inactive)
+	if skipped > 0:
+		parts.append("%d 个插件未确认生效，请检查加载状态。" % skipped)
+	if backup:
+		parts.append("上次安装包已保留作备份。")
+	return parts.join("\n")

@@ -12,8 +12,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("背包乱斗 Mod 管理器")]
 [assembly: AssemblyDescription("安装、更新或移除游戏内 Mod 市场")]
 [assembly: AssemblyProduct("BPB Mods")]
-[assembly: AssemblyVersion("1.1.1.0")]
-[assembly: AssemblyFileVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.1.2.0")]
+[assembly: AssemblyFileVersion("1.1.2.0")]
 
 namespace BackpackMods
 {
@@ -153,7 +153,7 @@ namespace BackpackMods
             rollback.LinkColor = Moss;
             rollback.LinkClicked += delegate { Rollback(); };
             Controls.Add(rollback);
-            Caption("管理器 1.1.1", 544, 418, 125, 31, 9, false, Color.FromArgb(106, 89, 70));
+            Caption("管理器 1.1.2", 544, 418, 125, 31, 9, false, Color.FromArgb(106, 89, 70));
             SetBusy(false);
             if (autoLocate) Shown += delegate {
                 try
@@ -266,7 +266,7 @@ namespace BackpackMods
                 bool updating = !state.Original && mod == null && !undo;
                 state = await Task.Run(() => manager.Apply(state, mod, undo));
                 note.Text = undo ? "已恢复原版 1.1.10，完整文件校验通过。"
-                    : updating ? "已更新游戏内管理器至 1.1.1。其他 Mod 与启停选择已保留。"
+                    : updating ? "游戏内管理器 1.1.2 已就绪。重新打开游戏后生效，Mod 选择已保留。"
                     : "市场已安装，本地导入 " + state.Archives.Length + " 个 Mod。\n原版备份保存在游戏目录的 .bpb-win-v1 文件夹。";
             }
             catch (Exception e) { Report(e); }

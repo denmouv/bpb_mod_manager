@@ -62,6 +62,9 @@ func _start():
 func collect_cache(manual = true):
 	return store.cleaner.collect(store, items, edits, mounted, manual)
 
+func update_notice():
+	return store.cleaner.result_notice(self)
+
 func _notify(text):
 	status = text
 	if store.error != "":
@@ -362,7 +365,7 @@ func _request(path, limit, task):
 	request.connect("finished", self, "_completed")
 	var caption = "检查市场更新" if job == null else "下载 Mod"
 	_notify(caption + "…")
-	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.1.1", caption, limit, job != null)
+	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.1.2", caption, limit, job != null)
 
 func _completed(result, code, _headers, body):
 	var task = job

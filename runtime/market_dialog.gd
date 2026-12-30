@@ -129,7 +129,8 @@ func _commit(cold):
         if not mod.call(key, settings_draft[key]):
             ok = false
             break
-    if ok and backend.has_changes():
+    var saved_mods = ok and backend.has_changes()
+    if saved_mods:
         ok = backend.save_changes(cold)
         if not ok:
             notice = backend.status
@@ -142,7 +143,11 @@ func _commit(cold):
         call("_changed")
         return
     settings_draft.clear()
-    notice = "已保存"
+    notice = backend.status if saved_mods else "已保存"
+    if saved_mods and not cold and not close_after and notice == "已保存" and backend.has_method("update_notice"):
+        var outcome = backend.update_notice()
+        if outcome != "":
+            notice = outcome
     if cold:
         OS.set_restart_on_exit(true, OS.get_cmdline_args())
         game.quit()
@@ -184,7 +189,7 @@ func _ask():
             if row.pending_restart:
                 names.append(row.name)
         var caption = _short_name(names.join("、"), _font(24, false), 438)
-        text = caption + " 需要重新加载。\n保存后将退出并重新启动游戏，请先结束当前操作。"
+        text = caption + " 需要重新加载。\n保存后将重启游戏。插件重载完成后可查看更新结果。"
     _label(asking, text, 54, 139, 672, 106, 23, true)
     _highlight(_button(asking, "ConfirmChanges", "保存并重启" if restart else "保存更改", 127, 263, 240, "accept", "", 28))
     _button(asking, "DiscardChanges", "放弃变更", 425, 263, 220, "discard", "", 25)
