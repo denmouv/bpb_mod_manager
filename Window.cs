@@ -12,8 +12,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("背包乱斗 Mod 管理器")]
 [assembly: AssemblyDescription("安装、更新或移除游戏内 Mod 市场")]
 [assembly: AssemblyProduct("BPB Mods")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace BackpackMods
 {
@@ -26,15 +26,17 @@ namespace BackpackMods
         readonly Label note = new Label();
         readonly Button install, restore, import, browse;
         readonly ProgressBar progress = new ProgressBar();
-        Installer manager;
-        Installer.State state;
+        Maintenance manager;
+        Maintenance.State state;
+        readonly LinkLabel rollback = new LinkLabel();
         bool working;
 
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (args.Length != 0) { ManagerUpdate.Run(args); return; }
             Application.Run(new Window());
         }
 
@@ -127,7 +129,7 @@ namespace BackpackMods
             note.ForeColor = Moss;
             note.Text = "选择包含 BackpackBattles.exe 和 BackpackBattles.pck 的文件夹。";
             Controls.Add(note);
-            Caption("安装后，在游戏设置的「制作名单」旁打开「Mod 管理器」。", 32, 386, 615, 31, 10, false, Ink);
+            Caption("安装后，在游戏设置的「制作名单」旁打开「Mod 管理器」。", 32, 386, 445, 31, 10, false, Ink);
             var site = new LinkLabel {
                 Text = "浏览 Mod 工坊", LinkColor = Moss, ActiveLinkColor = Ink,
                 Bounds = new Rectangle(34, 425, 205, 31)
@@ -146,7 +148,12 @@ namespace BackpackMods
                 catch (Exception e) { Report(e); }
             };
             Controls.Add(about);
-            Caption("管理器 1.0.0", 544, 418, 125, 31, 9, false, Color.FromArgb(106, 89, 70));
+            rollback.Text = "回退管理器";
+            rollback.Bounds = new Rectangle(494, 383, 148, 31);
+            rollback.LinkColor = Moss;
+            rollback.LinkClicked += delegate { Rollback(); };
+            Controls.Add(rollback);
+            Caption("管理器 1.1.0", 544, 418, 125, 31, 9, false, Color.FromArgb(106, 89, 70));
             SetBusy(false);
             if (autoLocate) Shown += delegate {
                 try
@@ -166,10 +173,12 @@ namespace BackpackMods
             working = busy;
             progress.Visible = busy;
             browse.Enabled = !busy;
-            install.Enabled = import.Enabled = !busy && state != null;
+            install.Enabled = !busy && state != null;
+            import.Enabled = install.Enabled && !state.Private;
+            rollback.Enabled = install.Enabled && manager.CanRollback(state);
             install.BackColor = install.Enabled ? Moss : Color.FromArgb(224, 231, 214);
-            restore.Enabled = install.Enabled && !state.Original;
-            install.Text = state == null || state.Original ? "安装游戏内市场" : "更新游戏内市场";
+            restore.Enabled = import.Enabled && !state.Original;
+            install.Text = state == null || state.Original ? "安装游戏内管理器" : "更新游戏内管理器";
         }
 
         void Report(Exception e)
@@ -198,10 +207,27 @@ namespace BackpackMods
             SetBusy(true);
             try
             {
-                manager = new Installer(path, Installer.Game);
+                manager = new Maintenance(path, Installer.Game);
                 state = await Task.Run(() => manager.Inspect());
                 note.Text = state.Original ? "已识别原版 1.1.10。安装时会先建立可验证的原版备份。"
+                    : state.Private ? "已识别本机专用组合。仅更新管理器，保留其他扩展、启停选择和原有备份。恢复请使用原管理器。"
                     : "已安装市场，本地导入 " + state.Archives.Length + " 个 Mod。原版备份校验通过。";
+            }
+            catch (Exception e) { Report(e); }
+            finally { SetBusy(false); }
+        }
+
+        async void Rollback()
+        {
+            if (working || state == null || !manager.CanRollback(state)) return;
+            if (MessageBox.Show(this, "回退上一次管理器更新？不更改游戏内的插件选择。",
+                    "回退管理器", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            SetBusy(true);
+            try
+            {
+                state = await Task.Run(() => manager.ChangeMarket(state, true));
+                note.Text = "已回退管理器。可以重新启动游戏。";
             }
             catch (Exception e) { Report(e); }
             finally { SetBusy(false); }
@@ -233,12 +259,14 @@ namespace BackpackMods
                         MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                     { note.Text = previous; return; }
                 }
-                if (undo && MessageBox.Show(this, "恢复原版会移除市场与导入的 Mod，保留缓存和个人设置。继续吗？",
+                if (undo && MessageBox.Show(this, "恢复原版会移除管理器与导入的 Mod，保留个人设置和原版备份。\n共享 AI 运行环境需先在游戏内 AI 辅助设置中清理。继续吗？",
                     "恢复原版", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                     MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 note.Text = undo ? "正在校验备份并恢复原版…" : "正在本机生成游戏包，逐项核对资源…";
+                bool updating = !state.Original && mod == null && !undo;
                 state = await Task.Run(() => manager.Apply(state, mod, undo));
                 note.Text = undo ? "已恢复原版 1.1.10，完整文件校验通过。"
+                    : updating ? "已更新游戏内管理器至 1.1.0。其他 Mod 与启停选择已保留。"
                     : "市场已安装，本地导入 " + state.Archives.Length + " 个 Mod。\n原版备份保存在游戏目录的 .bpb-win-v1 文件夹。";
             }
             catch (Exception e) { Report(e); }

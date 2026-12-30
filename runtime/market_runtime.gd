@@ -20,6 +20,7 @@ var pending = {}
 var request = null
 var job = null
 var ui = null
+var maintenance = null
 
 func _ready():
 	call_deferred("_start")
@@ -53,6 +54,13 @@ func _start():
 	ui.name = "MarketUI"
 	add_child(ui)
 	ui.setup(self)
+	maintenance = load(ROOT + "market_maintenance.gd").new()
+	add_child(maintenance)
+	maintenance.setup(self)
+	collect_cache(false)
+
+func collect_cache(manual = true):
+	return store.cleaner.collect(store, items, edits, mounted, manual)
 
 func _notify(text):
 	status = text
@@ -356,7 +364,7 @@ func _request(path, limit, task):
 	request.timeout = 25
 	request.connect("request_completed", self, "_completed")
 	_notify("检查更新中…" if job == null else "正在下载并校验…")
-	var headers = PoolStringArray(["User-Agent: BPB-Mods/1.0.0", "Accept-Encoding: identity"])
+	var headers = PoolStringArray(["User-Agent: BPB-Mods/1.1.0", "Accept-Encoding: identity"])
 	var err = request.request(Store.BASE + path, headers, true)
 	if err != OK:
 		_completed(-1, 0, [], PoolByteArray())

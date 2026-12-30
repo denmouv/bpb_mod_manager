@@ -64,7 +64,7 @@ namespace BackpackMods
             using (var file = File.OpenRead(path))
             {
                 var entries = Pck.Index(file);
-                Verify(entries.Count == (addon ? 9377 : 9376), "entry count " + entries.Count);
+                Verify(entries.Count == (addon ? 9379 : 9378), "entry count " + entries.Count);
                 Verify(entries.Count(e => e.Name == Pck.Market + "market_dialog.gd") == 1, "save dialog");
                 Verify(entries.Count(e => e.Name == Pck.Market + "market_widgets.gd") == 1, "widget script");
                 string text = Pck.Utf8.GetString(entries.Single(e => e.Name == Pck.Scene).Get(file));
@@ -91,9 +91,64 @@ namespace BackpackMods
             }
         }
 
+        static void UpgradeCopy(string source)
+        {
+            string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "BPB-Upgrade-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            var manager = new Maintenance(folder, TestName);
+            string path = manager.Desktop.Target;
+            File.Copy(typeof(TestHost).Assembly.Location, Path.Combine(folder, TestName + ".exe"));
+            string live = Path.Combine(source, "BackpackBattles.pck");
+            string original = Pck.Sha(live);
+            File.Copy(live, path);
+            string kit = Path.Combine(".bpb-private", "local-v1");
+            bool local = Directory.Exists(Path.Combine(source, kit));
+            if (!local) kit = ".bpb-win-v1";
+            string dest = Path.Combine(folder, kit);
+            Directory.CreateDirectory(dest);
+            string official = local ? "official.bin" : "official-1.1.10.bin";
+            string record = original + (local ? ".json" : ".state");
+            foreach (var file in new[]{official, record})
+                File.Copy(Path.Combine(source, kit, file), Path.Combine(dest, file));
+            File.WriteAllText(Path.Combine(dest, "unknown.zip"), "user");
+            var previous = manager.Inspect();
+            Verify(previous.Hash == original && previous.Private == local, "recognized installation");
+            if (local)
+            {
+                Reject(() => manager.Apply(previous, null, true), "private restore requires original manager");
+                Reject(() => manager.Apply(previous, Mod.Load(Fixture(folder, "ok")), false), "private import protected");
+            }
+            string stub = Path.Combine(folder, TestName + ".exe");
+            using (var child = Process.Start(new ProcessStartInfo(stub, "wait") {
+                UseShellExecute = false, CreateNoWindow = true }))
+            {
+                Reject(() => ManagerUpdate.WaitAndApply(stub, child.Id, TestName, new string('0',64)), "wrong caller refused");
+                ManagerUpdate.WaitAndApply(stub, child.Id, TestName, Pck.Sha(stub));
+                Verify(child.HasExited, "only applied after child exited");
+            }
+            var updated = manager.Inspect();
+            Verify(updated.Hash != original && updated.Private == local && manager.CanRollback(updated), "manager upgrade");
+            using (var a = File.OpenRead(live))
+            using (var b = File.OpenRead(path))
+            {
+                var before = Pck.Index(a);
+                var after = Pck.Index(b).ToDictionary(e => e.Name);
+                foreach (var e in before)
+                    if (!e.Name.StartsWith(Pck.Market, StringComparison.Ordinal) || e.Name.EndsWith("embedded.json"))
+                        if (!e.Get(a).SequenceEqual(after[e.Name].Get(b))) throw new Exception("Changed " + e.Name);
+                Verify(after.ContainsKey(Pck.Market + "market_maintenance.gd"), "all non-manager bytes preserved");
+            }
+            Verify(manager.Apply(updated, null, false).Hash == updated.Hash, "idempotent upgrade");
+            Verify(manager.ChangeMarket(updated, true).Hash == original, "rollback to exact prior PCK");
+            Verify(Pck.Sha(live) == original && Pck.Sha(Path.Combine(dest, official)) == Pck.Original &&
+                File.ReadAllText(Path.Combine(dest, "unknown.zip")) == "user", "backups and user files retained");
+            Console.WriteLine("UPGRADE_FIXTURE=" + folder);
+        }
+
         static void Run(string[] args)
         {
             if (args.Length == 1 && args[0] == "wait") { Thread.Sleep(2000); return; }
+            if (args.Length == 2 && args[0] == "--upgrade-copy") { UpgradeCopy(args[1]); return; }
             string source = Path.GetFullPath(args[0]);
             Verify(Pck.Sha(source) == Pck.Original, "read-only baseline");
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "BPB-Test-" + Guid.NewGuid().ToString("N"));

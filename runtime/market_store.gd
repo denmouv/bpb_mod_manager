@@ -4,6 +4,7 @@ const BASE = "https://bpb.iotun.com"
 const MAX_ZIP = 16777216
 const HIDDEN_IDS = ["bridge", "bpb_enhance", "bpb_market_manager"]
 var folder = "user://bpb_market_v1/" + OS.get_executable_path().sha256_text().substr(0, 16) + "/"
+var cleaner = preload("res://mods/bpb_market_manager/market_cache.gd").new()
 var error = ""
 var discovery = []
 
@@ -114,16 +115,6 @@ func mount_path(entry):
 			return ""
 	return copy
 
-func _clear_sessions(directory):
-	if directory.open(folder) != OK or directory.list_dir_begin(true, true) != OK:
-		return
-	var name = directory.get_next()
-	while name != "":
-		if matches(name, "session-[0-9]+-[0-9a-f]{64}\\.zip") and not directory.current_is_dir():
-			directory.remove(name)
-		name = directory.get_next()
-	directory.list_dir_end()
-
 func checked(path, entry):
 	var file = File.new()
 	if file.open(path, File.READ) != OK:
@@ -142,6 +133,8 @@ func stage_zip(id, entry, bytes):
 		return false
 	var path = zip_path(entry) + ".pending-" + str(OS.get_process_id())
 	var file = File.new()
+	if file.file_exists(path) and staged.get(zip_path(entry)) != path:
+		return false
 	if file.open(path, File.WRITE) != OK:
 		return false
 	file.store_buffer(bytes)
@@ -213,7 +206,6 @@ func read_state():
 	if not directory.dir_exists(folder) and directory.make_dir_recursive(folder) != OK:
 		error = "无法创建本机市场目录"
 		return {}
-	_clear_sessions(directory)
 	var current = folder + "installed.json"
 	if not directory.file_exists(current):
 		if not directory.file_exists(current + ".bak"):

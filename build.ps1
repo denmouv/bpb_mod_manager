@@ -67,7 +67,7 @@ try {
         Write-Warning '未提供证书，本次为未签名版本。Windows 可能显示未知发布者提示。'
     }
     $source = [ordered]@{}
-    foreach ($name in 'README.md','LICENSE','.gitignore','build.ps1','common.ps1','test.ps1','TestHost.cs','Mod.cs','Pck.cs','Installer.cs','Window.cs') {
+    foreach ($name in 'README.md','LICENSE','.gitignore','build.ps1','common.ps1','test.ps1','TestHost.cs','Mod.cs','Pck.cs','Installer.cs','Window.cs','Maintenance.cs','ManagerUpdate.cs') {
         $source.Add($name,(Join-Path $PSScriptRoot $name))
     }
     foreach ($name in $runtime.Keys) { $source.Add("runtime/$name", $runtime[$name]) }

@@ -10,7 +10,7 @@ function Get-BpbRuntimeFiles([string]$RuntimeDir) {
     }
     $RuntimeDir = (Resolve-Path -LiteralPath $RuntimeDir).Path
     $files = [ordered]@{}
-    foreach ($name in 'market_runtime.gd','market_store.gd','market_ui.gd','market_widgets.gd','market_dialog.gd') {
+    foreach ($name in 'market_runtime.gd','market_store.gd','market_maintenance.gd','market_cache.gd','market_ui.gd','market_widgets.gd','market_dialog.gd') {
         $path = Join-Path $RuntimeDir $name
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
             $group = if ($name -in 'market_ui.gd','market_widgets.gd','market_dialog.gd') { 'market_panel' } else { 'mod_manager' }
@@ -62,7 +62,7 @@ function Invoke-BpbCompiler([string]$Directory, $Runtime, [switch]$Test) {
     if (!(Test-Path -LiteralPath $compiler)) { throw '缺少 .NET Framework 4.x x64 编译器。' }
     $options = @('/nologo','/platform:x64','/codepage:65001','/optimize+','/warnaserror+',
         '/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll','/r:System.Runtime.Serialization.dll')
-    $sources = @('Mod.cs','Pck.cs','Installer.cs')
+    $sources = @('Mod.cs','Pck.cs','Installer.cs','Maintenance.cs','ManagerUpdate.cs')
     $icon = Join-Path $Directory ('bag-' + [Guid]::NewGuid().ToString('N') + '.ico')
     New-BpbIcon $icon
     $options += "/win32icon:$icon"

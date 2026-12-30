@@ -134,7 +134,7 @@ namespace BackpackMods
             return Utf8.GetBytes(source);
         }
 
-        private static SortedDictionary<string, byte[]> Resources(IEnumerable<Mod> packages)
+        internal static SortedDictionary<string, byte[]> Resources(IEnumerable<Mod> packages)
         {
             var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
             var embedded = new List<object>();
@@ -146,7 +146,7 @@ namespace BackpackMods
                     builtin = false, fingerprint = mod.Fingerprint
                 });
             }
-            foreach (string name in new[] { "market_runtime.gd", "market_store.gd", "market_ui.gd", "market_widgets.gd", "market_dialog.gd" })
+            foreach (string name in new[] { "market_runtime.gd", "market_store.gd", "market_maintenance.gd", "market_cache.gd", "market_ui.gd", "market_widgets.gd", "market_dialog.gd" })
             using (var data = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
             {
                 Check(data != null && data.Length > 0, "缺少市场组件 " + name);
