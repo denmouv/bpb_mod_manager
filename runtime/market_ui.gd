@@ -92,6 +92,16 @@ func _open():
         initialized = true
         backend.refresh()
 
+# Public shortcut to the existing installed Mod details, not its editor.
+func open_mod_settings(id):
+    if not is_instance_valid(backend) or not is_instance_valid(backend.get_mod_settings(id)):
+        return false
+    if not is_instance_valid(page) or not page.visible:
+        _open()
+    _act("tab", id)
+    return true
+
+
 func _changed():
     if not queued:
         queued = true
@@ -300,7 +310,12 @@ func _details(parent, row):
         if row.id == "better_hide_id" and is_instance_valid(mod) and mod.has_method("bpb_filter_enabled"):
             _check(parent, "FilterEnabled", "根据词库隐藏ID", settings_draft.get("bpb_set_filter_enabled", mod.bpb_filter_enabled()), 18, 194, "bpb_set_filter_enabled")
             _check(parent, "HideAll", "始终隐藏全部", settings_draft.get("bpb_set_hide_all", mod.bpb_hide_all()), 18, 279, "bpb_set_hide_all")
-            _label(parent, "原版全局设置，开启后忽略词库。", 28, 339, 915, 44, 20).add_color_override("font_color", DETAIL_COLOR)
+            var help = "原版全局设置，开启后忽略词库。"
+            if mod.has_method("bpb_set_hiding_mode"):
+                help = "两项互斥，也可以都关闭。全隐藏对应游戏原版设置。"
+                if mod.has_method("bpb_settings_warning") and mod.bpb_settings_warning() != "":
+                    help += "\n" + mod.bpb_settings_warning()
+            _label(parent, help, 28, 339, 915, 92, 20).add_color_override("font_color", DETAIL_COLOR)
             caption = "编辑词库"
         _button(parent, "Configure_" + row.id, caption, 721, 198, 180, "configure", row.id)
     else:

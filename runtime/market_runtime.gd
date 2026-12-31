@@ -371,7 +371,7 @@ func _request(path, limit, task):
 	request.connect("finished", self, "_completed")
 	var caption = "检查市场更新" if job == null else "下载 Mod"
 	_notify(caption + "…")
-	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.2.0", caption, limit, job != null)
+	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.2.1", caption, limit, job != null)
 
 func _completed(result, code, _headers, body):
 	var task = job

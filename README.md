@@ -6,7 +6,7 @@ summary: 安装、更新和回退游戏内管理器，按本机状态清理缓�
 stale: false
 ---
 
-# 背包乱斗 Mod 管理器 1.2.0
+# 背包乱斗 Mod 管理器 1.2.1
 
 [社区网站](https://bpb.iotun.com/) · [Mod 工坊](https://bpb.iotun.com/mods) · [下载 Windows 安装器](https://bpb.iotun.com/mods/files/BPB-Mods.exe) · [作者模板](https://github.com/denmouv/bpb_mod_template)
 

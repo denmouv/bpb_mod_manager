@@ -20,6 +20,8 @@ var progress_ratio = -1.0
 var feedback
 var track
 const FILTER = "better_hide_id"
+const FILTER_SET = "bpb_set_filter_enabled"
+const ALL_SET = "bpb_set_hide_all"
 
 func _discovery(parent, row, x, y, wide):
     var width = 940 if wide else 446
@@ -106,13 +108,35 @@ func _footer():
         progress_text = ""
         progress_ratio = -1.0
 
+# Capability belongs to this implementation of the whole-pair save and rollback.
+func supports_hiding_mode_transaction():
+    return true
+
+
 func _setting(value, method):
     var mod = backend.get_mod_settings(FILTER)
     if not is_instance_valid(mod):
         return
     notice = ""
     settings_owner = mod
-    if mod.call(method.replace("_set_", "_")) == value:
+    if mod.has_method("bpb_set_hiding_mode") and method in [FILTER_SET, ALL_SET]:
+        var filter = settings_draft.get(FILTER_SET, mod.bpb_filter_enabled())
+        var all_names = settings_draft.get(ALL_SET, mod.bpb_hide_all())
+        if method == FILTER_SET:
+            filter = value
+            if value:
+                all_names = false
+        else:
+            all_names = value
+            if value:
+                filter = false
+        settings_draft.erase(FILTER_SET)
+        settings_draft.erase(ALL_SET)
+        if filter != mod.bpb_filter_enabled():
+            settings_draft[FILTER_SET] = filter
+        if all_names != mod.bpb_hide_all():
+            settings_draft[ALL_SET] = all_names
+    elif mod.call(method.replace("_set_", "_")) == value:
         settings_draft.erase(method)
     else:
         settings_draft[method] = value
@@ -122,14 +146,23 @@ func _commit(cold):
     var before = {}
     var mod = settings_owner
     var ok = true
-    for key in settings_draft:
-        if not is_instance_valid(mod) or not mod.is_inside_tree():
-            ok = false
-            break
-        before[key] = mod.call(key.replace("_set_", "_"))
-        if not mod.call(key, settings_draft[key]):
-            ok = false
-            break
+    var paired = is_instance_valid(mod) and mod.is_inside_tree() and mod.has_method("bpb_set_hiding_mode") and not settings_draft.empty()
+    var pair_applied = false
+    var before_pair = []
+    if paired:
+        before_pair = [mod.bpb_filter_enabled(), mod.bpb_hide_all()]
+        ok = mod.bpb_set_hiding_mode(settings_draft.get(FILTER_SET, before_pair[0]), settings_draft.get(ALL_SET, before_pair[1]))
+        pair_applied = ok
+    else:
+        # Old Mod versions retain the original per-setting contract.
+        for key in settings_draft:
+            if not is_instance_valid(mod) or not mod.is_inside_tree():
+                ok = false
+                break
+            before[key] = mod.call(key.replace("_set_", "_"))
+            if not mod.call(key, settings_draft[key]):
+                ok = false
+                break
     var saved_mods = ok and backend.has_changes()
     if saved_mods:
         ok = backend.save_changes(cold)
@@ -138,9 +171,17 @@ func _commit(cold):
     elif not ok:
         notice = "设置未保存，请检查文件权限或撤销该 Mod 的更改。"
     if not ok:
-        for key in before:
-            if not is_instance_valid(mod) or not mod.call(key, before[key]):
+        if paired:
+            # A failed pair setter owns its internal rollback. If another manager
+            # save failed after the pair succeeded, restore the whole prior pair.
+            if pair_applied and (not is_instance_valid(mod) or not mod.bpb_set_hiding_mode(before_pair[0], before_pair[1])):
                 notice = "未能恢复设置，请重新检查。"
+            elif not pair_applied and is_instance_valid(mod) and mod.has_method("bpb_settings_warning") and mod.bpb_settings_warning() != "":
+                notice = mod.bpb_settings_warning()
+        else:
+            for key in before:
+                if not is_instance_valid(mod) or not mod.call(key, before[key]):
+                    notice = "未能恢复设置，请重新检查。"
         call("_changed")
         return
     settings_draft.clear()
