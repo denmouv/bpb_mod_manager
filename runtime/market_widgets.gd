@@ -95,7 +95,7 @@ func _button(parent, key, text, x, y, width, action, id = "", size = 24):
     button.add_font_override("font", _font(size, true))
     for state in ["normal", "hover", "pressed", "focus", "disabled"]:
         button.add_stylebox_override(state, credits.get_stylebox("focus"))
-    for state in ["font_color", "font_color_hover", "font_color_focus", "font_color_pressed"]:
+    for state in ["font_color", "font_color_hover", "font_color_focus", "font_color_pressed", "font_color_disabled"]:
         button.add_color_override(state, credits.get_color(state))
     if action == "tab" and selected == id:
         button.add_color_override("font_color", credits.get_color("font_color_hover"))
@@ -197,33 +197,24 @@ func _order_button(parent,row,up,y,busy):
     var op = "up" if up else "down"
     var caption = "上移" if up else "下移"
     var key = ("MoveUp_" if up else "MoveDown_") + row.id
-    var btn = _quiet(parent,key,caption,168 if up else 222,y+12,49,op,row.id,18)
-    btn.flat = false
+    var btn = _button(parent,key,caption,168 if up else 222,y+12,49,op,row.id,18)
     btn.rect_size.y = 43
     btn.disabled = busy or not row.get("can_move_"+op,false)
     btn.hint_tooltip = ("暂时无法调整" if busy else caption + "「" + row.name + "」")
     if btn.disabled:
         btn.mouse_default_cursor_shape = Control.CURSOR_ARROW
-        btn.add_color_override("font_color_disabled",Color(0.30,0.18,0.10,0.42))
-    for variant in ["normal","hover","pressed","disabled","focus"]:
-        var style = StyleBoxFlat.new()
-        var alpha = {"normal":0.13,"disabled":0.04,"hover":0.23,"pressed":0.31,"focus":0.20}
-        style.bg_color = Color(0.35,0.17,0.04,alpha[variant])
-        style.set_corner_radius_all(5)
-        btn.add_stylebox_override(variant,style)
+        btn.add_font_override("font",_font(18,false))
+        btn.add_color_override("font_color_disabled",ink)
+        btn.self_modulate.a = 0.59
 
 
 func _planned_row(parent,row,y,busy):
     var width = 259 if row.builtin else 151
+    var title_width = width - (21 if selected==row.id else 0)
     if selected==row.id:
-        var accent = ColorRect.new()
-        accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        accent.rect_position = Vector2(0,y+1)
-        accent.rect_size = Vector2(276,65)
-        accent.color = Color(0.58,0.30,0.04,0.16)
-        parent.add_child(accent)
-    var title = _short_name(row.name,_font(22,true),width-8)
-    var tab = _button(parent,"Mod_"+row.id,title,10,y,width,"tab",row.id,22)
+        _label(parent,"›",10+title_width,y,21,37,26,true)
+    var title = _short_name(row.name,_font(22,true),title_width-8)
+    var tab = _button(parent,"Mod_"+row.id,title,10,y,title_width,"tab",row.id,22)
     tab.rect_size.y = 37
     tab.align = Button.ALIGN_LEFT
     tab.hint_tooltip = row.name
@@ -242,6 +233,23 @@ func _planned_row(parent,row,y,busy):
     if not row.builtin:
         _order_button(parent,row,true,y,busy)
         _order_button(parent,row,false,y,busy)
+
+
+func _prompt_paper(overlay,dialog,area):
+    # 复用原版纸张的旋转和透明边。控件坐标仍以弹窗的可用区域为准。
+    var dark = ColorRect.new()
+    dark.color = Color(0.08, 0.04, 0.02, 0.56)
+    dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    overlay.add_child(dark)
+    overlay.move_child(dark,0)
+    dark.set_anchors_and_margins_preset(Control.PRESET_WIDE)
+    var native = load("res://Interface/PatchNotes.tscn").instance()
+    var paper = native.get_node("Sheet").duplicate(0)
+    native.free()
+    dialog.add_child(paper)
+    var texture_size = paper.texture.get_size()
+    paper.position = area / 2 - Vector2(6,0)
+    paper.scale = Vector2(area.y * 1.06 / texture_size.x, area.x * 1.08 / texture_size.y)
 
 
 func _fit_popup(dialog,screen,area):

@@ -68,24 +68,21 @@ func _dirty():
     return backend.has_changes() or not settings_draft.empty()
 
 func _highlight(button):
-    var panel = Panel.new()
-    panel.name = "SaveGlow"
-    panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    panel.show_behind_parent = true
-    var style = StyleBoxFlat.new()
-    style.bg_color = Color(0.97, 0.62, 0.15, 0.44)
-    style.border_color = Color(0.67, 0.34, 0.05, 0.65)
-    style.set_border_width_all(2)
-    style.set_corner_radius_all(10)
-    panel.add_stylebox_override("panel", style)
-    button.add_child(panel)
-    panel.set_anchors_and_margins_preset(Control.PRESET_WIDE)
+    var glow = Control.new()
+    glow.name = "SaveGlow"
+    glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    button.add_child(glow)
+    glow.set_anchors_and_margins_preset(Control.PRESET_WIDE)
+    var ink_normal = credits.get_color("font_color")
+    var light = credits.get_color("font_color_hover")
+    var warm = ink_normal.linear_interpolate(light,0.28)
+    button.add_color_override("font_color", warm)
     var pulse = Tween.new()
-    panel.add_child(pulse)
+    glow.add_child(pulse)
     pulse.pause_mode = Node.PAUSE_MODE_PROCESS
     pulse.repeat = true
-    pulse.interpolate_property(panel, "modulate:a", 0.52, 1.0, 2.0, Tween.TRANS_SINE, Tween.EASE_IN_OUT)
-    pulse.interpolate_property(panel, "modulate:a", 1.0, 0.52, 2.0, Tween.TRANS_SINE, Tween.EASE_IN_OUT, 2.0)
+    pulse.interpolate_property(button, "custom_colors/font_color", warm, light, 2.0, Tween.TRANS_SINE, Tween.EASE_IN_OUT)
+    pulse.interpolate_property(button, "custom_colors/font_color", light, warm, 2.0, Tween.TRANS_SINE, Tween.EASE_IN_OUT, 2.0)
     pulse.start()
 
 func download_progress(text, ratio):
@@ -232,26 +229,16 @@ func _ask():
     var overlay = CanvasLayer.new()
     overlay.layer = 92
     add_child(overlay)
-    var dark = ColorRect.new()
-    dark.color = Color(0.08, 0.04, 0.02, 0.56)
-    dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    overlay.add_child(dark)
-    dark.set_anchors_and_margins_preset(Control.PRESET_WIDE)
     asking = Popup.new()
     asking.name = "SavePrompt"
     asking.popup_exclusive = true
     overlay.add_child(asking)
     asking.connect("popup_hide", self, "_dismiss", [overlay])
-    var native = load("res://Interface/PopupMessage.tscn").instance()
-    var paper = native.get_node("Label/Sheet").duplicate(0)
-    asking.add_child(paper)
-    paper.show_behind_parent = false
-    paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    paper.set_anchors_and_margins_preset(Control.PRESET_WIDE)
-    native.free()
+    var area = Vector2(780,350)
+    _prompt_paper(overlay,asking,area)
     var title = "需要重启游戏" if restart else "要保存更改吗？"
-    _label(asking, title, 68, 57, 644, 60, 34, true)
-    _divider(asking, 105, 126, 570)
+    _label(asking, title, 68, 34, 644, 60, 34, true)
+    _divider(asking, 66, 104, 648)
     var text = "关闭前可以保存本次修改，或恢复到上次保存的状态。"
     if restart:
         var ordering = false
@@ -264,10 +251,11 @@ func _ask():
         text = caption + " 需要重新加载。\n保存后将重启游戏。插件重载完成后可查看更新结果。"
         if ordering:
             text = "保存后会重启游戏，按左侧顺序从上到下加载。\n遇到错误时，仅运行出错项之前已加载的 Mod。"
-    _label(asking, text, 54, 139, 672, 106, 23, true)
+    _label(asking, text, 54, 120, 672, 106, 23, true)
+    _divider(asking, 66, 241, 648)
     _highlight(_button(asking, "ConfirmChanges", "保存并重启" if restart else "保存更改", 127, 263, 240, "accept", "", 28))
     _button(asking, "DiscardChanges", "放弃变更", 425, 263, 220, "discard", "", 25)
-    asking.popup_centered(Vector2(780, 380))
+    asking.popup_centered(area)
 
 func _dismiss(overlay):
     asking = null

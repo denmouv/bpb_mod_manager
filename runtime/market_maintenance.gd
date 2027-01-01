@@ -37,7 +37,7 @@ func _report_update(page):
 		_prompt("插件更新结果", summary + "\n不再使用的缓存会自动清理，也可点「清理缓存」。", false)
 
 func _control(parent, key, text, x, y, width, action):
-	var button = ui._quiet(parent, key, text, x, y, width, "", "", 22)
+	var button = ui._quiet(parent, key, text, x, y, width, "", "", 22) if parent==ui.page else ui._button(parent, key, text, x, y, width, "", "", 24)
 	button.disconnect("pressed", ui, "_act")
 	button.connect("pressed", self, "_act", [action])
 
@@ -92,20 +92,16 @@ func _prompt(title, text, upgrade):
 	ui.asking = dialog
 	overlay.add_child(dialog)
 	dialog.connect("popup_hide", ui, "_dismiss", [overlay])
-	var native = load("res://Interface/PopupMessage.tscn").instance()
-	var paper = native.get_node("Label/Sheet").duplicate(0)
-	dialog.add_child(paper)
-	paper.show_behind_parent = false
-	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	paper.set_anchors_and_margins_preset(Control.PRESET_WIDE)
-	native.free()
-	ui._label(dialog, title, 60, 50, 860, 62, 32, true)
-	ui._divider(dialog, 128, 122, 724)
-	ui._label(dialog, text, 56, 136, 868, 210, 22, true)
+	var area = Vector2(980,472)
+	ui._prompt_paper(overlay,dialog,area)
+	ui._label(dialog, title, 60, 37, 860, 62, 32, true)
+	ui._divider(dialog, 74, 111, 832)
+	ui._label(dialog, text, 56, 120, 868, 216, 22, true)
+	ui._divider(dialog, 74, 347, 832)
 	if upgrade:
-		_control(dialog, "ConfirmUpdate", "下载并在退出后更新", 175, 354, 296, "install")
-	_control(dialog, "DismissUpdate", "稍后再说" if upgrade else "知道了", 566 if upgrade else 390, 354, 200, "cancel")
-	dialog.popup_centered(Vector2(980, 472))
+		_control(dialog, "ConfirmUpdate", "下载并在退出后更新", 175, 368, 296, "install")
+	_control(dialog, "DismissUpdate", "稍后再说" if upgrade else "知道了", 566 if upgrade else 390, 368, 200, "cancel")
+	dialog.popup_centered(area)
 
 func _valid(doc):
 	if typeof(doc) != TYPE_DICTIONARY or doc.size() != 7 or doc.get("schema") != "bpb.manager-update.v1":
