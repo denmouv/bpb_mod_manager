@@ -1,6 +1,6 @@
 extends Node
 # 管理器更新独立于 Mod 目录，不接收投稿仓库提供的可执行文件。
-const VERSION = "1.2.1"
+const VERSION = "1.2.2"
 const FEED = "/api/manager-update"
 const EXE = "/mods/files/BPB-Mods.exe"
 const RELEASE = "https://github.com/denmouv/bpb_mod_manager/releases/tag/v"

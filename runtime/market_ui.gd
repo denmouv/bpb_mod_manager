@@ -155,7 +155,7 @@ func _draw(reset_scroll = false):
         listing.installable = false
         public_rows.append(listing)
     var height = 452 if detail != null else 228 * int((public_rows.size()+1)/2) + (94 if more != "" else 0)
-    right = _scroll(body, "Content", Vector2(462, 163), PANE, height)
+    right = _content_area(detail, PANE, height)
     var content = right.get_node("Items")
     if detail != null:
         _details(content, detail)
@@ -233,7 +233,7 @@ func _item(parent, row, x, y, wide):
         return
     if row.load_error!="":
         if _repair_available(row):
-            _button(parent,"Add_"+id,"修复此版",left-12,baseline,136,"repair",id).hint_tooltip = "修复本机版本 v"+row.version
+            _button(parent,"Add_"+id,"修复此版",left-12,baseline,136,"repair",id).hint_tooltip = _source_hint(row,row.version)
         if row.desired_enabled:
             var dx = 139 if _repair_available(row) else -12
             _quiet(parent,"Toggle_"+id,"停用",left+dx,baseline,116,"toggle",id)
@@ -245,7 +245,7 @@ func _item(parent, row, x, y, wide):
         else:
             _button(parent, "Toggle_" + id, action, left-12, baseline, 133, "toggle", id)
     elif chosen != "":
-        _button(parent,"Add_"+id,"下载安装",left-12,baseline,136,"install",id)
+        _button(parent,"Add_"+id,"下载安装",left-12,baseline,136,"install",id).hint_tooltip = _source_hint(row,chosen)
     _quiet(parent, "More_" + id, "收起  ‹" if more == id else "版本与管理  ›", x+width-144, baseline, 144, "more", id)
     if more == id:
         _actions(parent, row, chosen, x, baseline+56, width)
@@ -272,7 +272,7 @@ func _actions(parent, row, chosen, x, y, width):
         var ver = _button(parent, "Version_" + id, label, start, y+12, 126, "version", id, 21)
         ver.hint_tooltip = "点击切换候选版本，再确认安装或应用"
         if row.installed and chosen != row.version:
-            _button(parent, "Apply_" + id, "应用此版本", start+126, y+12, 120, "install", id, 21)
+            _button(parent, "Apply_" + id, "应用此版本", start+126, y+12, 120, "install", id, 21).hint_tooltip = _source_hint(row,chosen)
     if row.github != "":
         _quiet(parent, "GitHub_" + id, "GitHub", x+width-194, y+12, 89, "github", id, 20)
     if row.installed:

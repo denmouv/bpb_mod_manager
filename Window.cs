@@ -12,13 +12,14 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("背包乱斗 Mod 管理器")]
 [assembly: AssemblyDescription("安装、更新或移除游戏内 Mod 市场")]
 [assembly: AssemblyProduct("BPB Mods")]
-[assembly: AssemblyVersion("1.2.1.0")]
-[assembly: AssemblyFileVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.2.2.0")]
+[assembly: AssemblyFileVersion("1.2.2.0")]
 
 namespace BackpackMods
 {
     internal sealed class Window : Form
     {
+        internal const string ModNotice = "Mod 由玩家自行发布，未经人工审核。请核对来源和权限，自行判断是否安全。";
         static readonly Color Ink = Color.FromArgb(53, 39, 29);
         static readonly Color Moss = Color.FromArgb(37, 89, 70);
         static readonly Color Ivory = Color.FromArgb(251, 247, 237);
@@ -153,7 +154,7 @@ namespace BackpackMods
             rollback.LinkColor = Moss;
             rollback.LinkClicked += delegate { Rollback(); };
             Controls.Add(rollback);
-            Caption("管理器 1.2.1", 544, 418, 125, 31, 9, false, Color.FromArgb(106, 89, 70));
+            Caption("管理器 1.2.2", 544, 418, 125, 31, 9, false, Color.FromArgb(106, 89, 70));
             SetBusy(false);
             if (autoLocate) Shown += delegate {
                 try
@@ -253,7 +254,7 @@ namespace BackpackMods
                     note.Text = "正在校验 ZIP 清单与资源…";
                     mod = await Task.Run(() => Mod.Load(archive));
                     string warning = mod.Label + "  v" + mod.Version + "    (" + mod.Id + ")\n\n" +
-                        "Mod 脚本可在游戏进程中运行。只导入你信任的包。\n将安装市场并添加此包，同一 ID 的本地包会更新。\n\n" +
+                        ModNotice + "\nMod 脚本会在游戏进程中运行。\n将安装市场并添加此包，同一 ID 的本地包会更新。\n\n" +
                         "SHA-256\n" + mod.ArchiveHash + "\n\n确认导入？";
                     if (MessageBox.Show(this, warning, "核对来源", MessageBoxButtons.YesNo,
                         MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -266,7 +267,7 @@ namespace BackpackMods
                 bool updating = !state.Original && mod == null && !undo;
                 state = await Task.Run(() => manager.Apply(state, mod, undo));
                 note.Text = undo ? "已恢复原版 1.1.10，完整文件校验通过。"
-                    : updating ? "游戏内管理器 1.2.1 已就绪。重新打开游戏后生效，Mod 选择已保留。"
+                    : updating ? "游戏内管理器 1.2.2 已就绪。重新打开游戏后生效，Mod 选择已保留。"
                     : "市场已安装，本地导入 " + state.Archives.Length + " 个 Mod。\n原版备份保存在游戏目录的 .bpb-win-v1 文件夹。";
             }
             catch (Exception e) { Report(e); }

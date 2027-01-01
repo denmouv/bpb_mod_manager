@@ -23,6 +23,34 @@ const FILTER = "better_hide_id"
 const FILTER_SET = "bpb_set_filter_enabled"
 const ALL_SET = "bpb_set_hide_all"
 
+const MOD_NOTICE = "Mod 由玩家自行发布，未经人工审核。请核对来源和权限，自行判断是否安全。"
+const PERMISSIONS = {"network":"联网","upload":"上传数据","files":"读写文件","process":"启动程序","save":"存档"}
+
+func _content_area(detail, area, height):
+    # 提示固定在滚动区上方，查看历史版或滚到列表末尾时也能看到。
+    var shift = 0
+    if detail == null or (not detail.builtin and _repair_available(detail)):
+        var warning = _label(body,MOD_NOTICE,478,146,940,38,20)
+        warning.name = "PlayerReleaseNotice"
+        warning.add_color_override("font_color",WARN_COLOR)
+        shift = 30
+    return _scroll(body,"Content",Vector2(462,163+shift),area-Vector2(0,shift),height)
+
+func _source_hint(row,version):
+    var meta = backend.catalog.get(row.id,{})
+    var source = row.github+"  ·  v"+version
+    var missing = source+"\n请到 GitHub 核对本版本的权限声明。"
+    var declared = meta.get("permissions")
+    if meta.get("version") != version or typeof(declared) != TYPE_ARRAY or declared.empty():
+        return missing
+    var names = PoolStringArray()
+    for code in declared:
+        if typeof(code)!=TYPE_STRING or not PERMISSIONS.has(code):
+            return missing
+        if not PERMISSIONS[code] in names:
+            names.append(PERMISSIONS[code])
+    return source+"\n作者声明的权限    "+names.join("、")
+
 func _discovery(parent, row, x, y, wide):
     var width = 940 if wide else 446
     var font_size = 34 if wide else 26
@@ -323,7 +351,7 @@ func _explain_load(parent,row):
         cause = "加载失败    "+row.load_error
         help = _repair_hint(row)
         if _repair_available(row):
-            _button(parent,"DetailRepair_"+row.id,"修复此版",2,275,140,"repair",row.id)
+            _button(parent,"DetailRepair_"+row.id,"修复此版",2,275,140,"repair",row.id).hint_tooltip = _source_hint(row,row.version)
         if row.installed:
             var text = "确认卸载" if confirm==row.id else "卸载"
             var x = 166 if _repair_available(row) else 2

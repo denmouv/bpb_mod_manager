@@ -151,6 +151,14 @@ namespace BackpackMods
         {
             if (args.Length == 1 && args[0] == "wait") { Thread.Sleep(2000); return; }
             if (args.Length == 2 && args[0] == "--upgrade-copy") { UpgradeCopy(args[1]); return; }
+            var embedded = Pck.Resources(new Mod[0]);
+            Verify(Pck.Utf8.GetString(embedded[Pck.Market + "market_dialog.gd"]).Contains(Window.ModNotice),
+                "market and local ZIP share the player notice");
+            Verify(typeof(Window).Assembly.GetName().Version.ToString(3) == Maintenance.Version &&
+                Pck.Utf8.GetString(embedded[Pck.Market + "market_maintenance.gd"]).Contains(
+                    "const VERSION = \"" + Maintenance.Version + "\"") &&
+                Pck.Utf8.GetString(embedded[Pck.Market + "market_runtime.gd"]).Contains(
+                    "BPB-Mods/" + Maintenance.Version + "\""), "Windows and in-game versions match");
             string source = Path.GetFullPath(args[0]);
             Verify(Pck.Sha(source) == Pck.Original, "read-only baseline");
             string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "BPB-Test-" + Guid.NewGuid().ToString("N"));

@@ -353,7 +353,7 @@ func install_mod(id, version):
 			else:
 				_request(entry.url, int(entry.bytes), {"id":id, "selection":selection})
 			return
-	_notify("该版本不在审核目录中")
+	_notify("该版本不在当前目录中，或未通过校验。")
 
 func _activate_download(id, selection):
 	if not store.cached(id, selection.release):
@@ -371,7 +371,7 @@ func _request(path, limit, task):
 	request.connect("finished", self, "_completed")
 	var caption = "检查市场更新" if job == null else "下载 Mod"
 	_notify(caption + "…")
-	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.2.1", caption, limit, job != null)
+	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.2.2", caption, limit, job != null)
 
 func _completed(result, code, _headers, body):
 	var task = job
