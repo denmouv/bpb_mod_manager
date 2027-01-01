@@ -101,7 +101,7 @@ func _footer():
     if not backend.busy and progress_text != "":
         notice = ""
     var status = notice if notice != "" else backend.status
-    if status.begins_with("已检查更新") and not backend.store.discovery.empty():
+    if status.begins_with("已检查 Mod 更新") and not backend.store.discovery.empty():
         status = "可安装 %d    ·    仅收录 %d" % [backend.catalog.size(), backend.store.discovery.size()]
     if dirty:
         var save = _button(body, "SaveChanges", "保存更改", 1088, 658, 176, "save", "", 27)
@@ -216,7 +216,7 @@ func _commit(cold):
         if outcome != "":
             notice = outcome
     if cold:
-        OS.set_restart_on_exit(true, OS.get_cmdline_args())
+        OS.set_restart_on_exit(true, PoolStringArray())
         game.quit()
     elif close_after:
         _close()
@@ -369,7 +369,7 @@ func _repair_available(row):
 func _repair_hint(row):
     if _repair_available(row):
         return "可修复本机版本 v"+row.version+"，或调整顺序、停用、卸载后保存。"
-    return "当前目录没有这个版本，可先停用或卸载。检查更新后可在市场选择可用版本。"
+    return "当前目录没有这个版本，可先停用或卸载。检查 Mod 更新后可在市场选择可用版本。"
 
 
 func _repair(id):

@@ -147,8 +147,47 @@ namespace BackpackMods
             Console.WriteLine("UPGRADE_FIXTURE=" + folder);
         }
 
+        static void TestHandoff(string folder, string game)
+        {
+            string sha = Pck.Sha(game);
+            var launch = ManagerUpdate.LaunchInfo(game, sha);
+            Verify(launch.FileName == game && !launch.UseShellExecute && launch.WorkingDirectory == folder &&
+                launch.Arguments == "", "restart with original game and no session or Steam arguments");
+            Reject(() => ManagerUpdate.LaunchInfo(game, new string('0',64)), "changed executable not started");
+            Reject(() => ManagerUpdate.AfterExit(new string[] { "--manager-restart", "1", game,
+                sha, Maintenance.Version, "../other" }), "invalid restart token");
+            Reject(() => ManagerUpdate.AfterExit(new string[] { "--manager-update", "1", game,
+                sha, Maintenance.Version }), "legacy updater still requires pinned EXE");
+
+            using (var self = Process.GetCurrentProcess())
+            {
+                string token = Guid.NewGuid().ToString("N");
+                Verify(!ManagerUpdate.HandOff(self, folder, token, 10), "no approval means no restart");
+                foreach (var confirm in new[] { false, true })
+                {
+                    string stem = Path.Combine(folder, "restart-" + token + "-" + self.Id);
+                    var handshake = System.Threading.Tasks.Task.Run(() => ManagerUpdate.HandOff(self, folder, token, 4000));
+                    Verify(SpinWait.SpinUntil(() => File.Exists(stem + ".ready"), 2000), "helper prepared");
+                    if (confirm) File.Move(stem + ".ready", stem + ".apply");
+                    else File.Delete(stem + ".ready");
+                    Verify(handshake.Result == confirm, "explicit decision " + confirm);
+                    Verify(!Directory.EnumerateFiles(folder, "restart-*").Any(), "helper files reclaimed");
+                }
+            }
+            string original = Pck.Sha(Path.Combine(folder, TestName + ".pck"));
+            using (var proc = Process.Start(new ProcessStartInfo(game, "wait-for-timeout") {
+                UseShellExecute = false, CreateNoWindow = true }))
+            {
+                Verify(!ManagerUpdate.WaitAndApply(game, proc.Id, TestName, sha, p => false), "cancel keeps game open");
+                Reject(() => ManagerUpdate.WaitAndApply(game, proc.Id, TestName, sha, p => true, 1), "busy game not replaced");
+                Verify(Pck.Sha(Path.Combine(folder, TestName + ".pck")) == original, "no write after timeout");
+                proc.WaitForExit();
+            }
+        }
+
         static void Run(string[] args)
         {
+            if (args.Length == 1 && args[0] == "wait-for-timeout") { Thread.Sleep(8000); return; }
             if (args.Length == 1 && args[0] == "wait") { Thread.Sleep(2000); return; }
             if (args.Length == 2 && args[0] == "--upgrade-copy") { UpgradeCopy(args[1]); return; }
             var embedded = Pck.Resources(new Mod[0]);
@@ -199,6 +238,7 @@ namespace BackpackMods
             var market = installer.Apply(pure, null, false);
             Verify(!market.Original && market.Archives.Length == 0, "market install " + market.Hash);
             CheckScene(target, false);
+            TestHandoff(folder, exe);
             // 留下一份只含市场的 PCK 供隔离启动测试。
             string keep = Path.Combine(folder, "market-only.pck");
             File.Copy(target, keep);

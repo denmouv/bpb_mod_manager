@@ -170,7 +170,7 @@ func rows(m):
 		if builtin:
 			description = "本机扩展，需关闭游戏后在桌面管理器中启停。"
 		elif not m.catalog.has(id):
-			description = "本机已安装的扩展。检查更新后可查看版本和作者信息。"
+			description = "本机已安装的扩展。检查 Mod 更新后可查看版本和作者信息。"
 		if problem != "":
 			description = problem + "。可停用或卸载，目录中仍有该版本时可修复。"
 		elif skip != "":

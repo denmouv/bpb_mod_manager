@@ -162,13 +162,13 @@ func _draw(reset_scroll = false):
     else:
         _market(content, public_rows)
     _footer()
-    _quiet(body, "CheckUpdates", "正在处理…" if backend.busy else "检查更新", 1248, 70, 176, "refresh", "", 24).disabled = backend.busy
+    _quiet(body, "CheckUpdates", "检查 Mod 更新", 1248, 70, 176, "refresh", "", 24).disabled = backend.busy
     _restore_scroll(nav,prev_left)
     _restore_scroll(right,prev_right)
 
 func _market(parent, rows):
     if rows.empty():
-        _label(parent, "正在获取市场目录…" if backend.busy else "暂无可用项目，请检查更新。", 0, 96, 965, 86, 26, true)
+        _label(parent, "正在获取市场目录…" if backend.busy else "暂无可用项目，请检查 Mod 更新。", 0, 96, 965, 86, 26, true)
     var y = 0
     var expanded = false
     for i in rows.size():

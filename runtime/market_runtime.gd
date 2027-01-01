@@ -371,7 +371,7 @@ func _request(path, limit, task):
 	request.connect("finished", self, "_completed")
 	var caption = "检查市场更新" if job == null else "下载 Mod"
 	_notify(caption + "…")
-	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.2.2", caption, limit, job != null)
+	request.start(Store.BASE + path, "User-Agent: BPB-Mods/1.2.3", caption, limit, job != null)
 
 func _completed(result, code, _headers, body):
 	var task = job
@@ -388,7 +388,7 @@ func _completed(result, code, _headers, body):
 			_notify("目录格式错误，已保留本机数据")
 			return
 		catalog = rows
-		_notify("已检查更新 · %d 个项目" % catalog.size())
+		_notify("已检查 Mod 更新 · %d 个项目" % catalog.size())
 	else:
 		if not store.stage_zip(task.id, task.selection.release, body):
 			_notify("下载包校验失败，未改变安装")
